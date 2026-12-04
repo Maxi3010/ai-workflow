@@ -56,6 +56,15 @@ else
   curl -fsSL https://claude.ai/install.sh | bash
   ok "Claude Code installiert"
 fi
+# --- 2b. OpenAI Codex CLI (ChatGPT Pro) ------------------------------
+step "Codex CLI"
+if command -v codex >/dev/null 2>&1; then
+  ok "Codex ist bereits installiert"
+else
+  curl -fsSL https://chatgpt.com/codex/install.sh | sh || warn "Codex-Installation fehlgeschlagen – später: npm install -g @openai/codex"
+  ok "Codex installiert (Login beim ersten Start: 'Sign in with ChatGPT')"
+fi
+
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
@@ -70,6 +79,8 @@ step "Konfiguration verlinken"
 backup_and_link "$REPO_DIR/config/tmux.conf"      "$HOME/.tmux.conf"
 backup_and_link "$REPO_DIR/config/settings.json"  "$HOME/.claude/settings.json"
 backup_and_link "$REPO_DIR/config/CLAUDE.md"      "$HOME/.claude/CLAUDE.md"
+# Dieselben Regeln für Codex: eine Datei, zwei Tools
+backup_and_link "$REPO_DIR/config/CLAUDE.md"      "$HOME/.codex/AGENTS.md"
 mkdir -p "$HOME/.claude/agents"
 for f in "$REPO_DIR"/config/agents/*.md; do
   backup_and_link "$f" "$HOME/.claude/agents/$(basename "$f")"
@@ -103,6 +114,7 @@ cat <<EOF
     2) gh auth login             # GitHub verbinden (HTTPS + Browser)
     3) claude                    # einmal starten -> im Browser einloggen
                                  # (Pro-Abo), dann /exit
+    4) codex                     # "Sign in with ChatGPT" (Pro), dann /quit
 
   Danach täglich:
     cd ~/projekte/<repo>

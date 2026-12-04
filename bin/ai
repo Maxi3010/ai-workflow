@@ -2,29 +2,33 @@
 # =====================================================================
 #  ai – mein KI-Cockpit in tmux
 #
-#    ai [verzeichnis] [-n ANZAHL]   Cockpit starten bzw. wieder anhängen
-#    ai task "auftrag"              Hintergrund-Agent losschicken
+#    ai [verz.] [-n N] [-c N]       Cockpit starten (N Claude-, N Codex-Worker)
+#    ai task "auftrag"              Hintergrund-Agent (Claude) losschicken
+#    ai review [basis-branch]       Zweit-Review des Branches durch Codex
 #    ai list                        Agenten-Übersicht (Agent View)
 #    ai stop [verzeichnis]          Cockpit-Session beenden
 #    ai clean                       Verwaiste Worktrees aufräumen
+#    ai init                        Projekt vorbereiten (.worktreeinclude)
 #    ai help                        Diese Hilfe
 #
 #  Layout:
 #    Fenster 1 "lead"   | Orchestrator (claude)    | Agent View       |
 #                       |                          |------------------|
 #                       |                          | Shell / git      |
-#    Fenster 2 "agents" | N Worker, jeder in eigenem git-Worktree     |
+#    Fenster 2 "agents" | Claude- und Codex-Worker, je eigener Worktree |
 # =====================================================================
 set -euo pipefail
 
-DEFAULT_AGENTS="${AI_AGENTS:-3}"   # Pro-Abo: 3 ist ein guter Startwert
+DEFAULT_AGENTS="${AI_AGENTS:-2}"   # Claude Pro: 2 Worker + Orchestrator
+DEFAULT_CODEX="${AI_CODEX:-1}"     # ChatGPT Pro: 1 Codex-Worker
+REPO_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 
 die()  { printf '\033[31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '\033[36m›\033[0m %s\n' "$*"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' fehlt – bitte setup/02-wsl.sh ausführen."; }
 
-usage() { sed -n '3,17p' "$0" | sed 's/^#  \{0,1\}//'; }
+usage() { sed -n '3,18p' "$0" | sed 's/^#  \{0,1\}//; s/^#$//'; }
 
 session_name() {
   # tmux-taugliche Kurzform des Projektordners
@@ -39,14 +43,31 @@ ensure_worktree_ignored() {
   exclude="$(git -C "$dir" rev-parse --git-path info/exclude)"
   case "$exclude" in /*) ;; *) exclude="$dir/$exclude" ;; esac
   mkdir -p "$(dirname "$exclude")"
-  grep -qxF '.claude/worktrees/' "$exclude" 2>/dev/null || echo '.claude/worktrees/' >> "$exclude"
+  local p
+  for p in '.claude/worktrees/' '.worktrees/'; do
+    grep -qxF "$p" "$exclude" 2>/dev/null || echo "$p" >> "$exclude"
+  done
+}
+
+codex_worktree() {
+  # Codex bekommt eigene Worktrees unter .worktrees/codex-N auf Branch codex-N.
+  local root="$1" name="$2" path="$1/.worktrees/$2"
+  if [ ! -d "$path" ]; then
+    if git -C "$root" show-ref --verify --quiet "refs/heads/$name"; then
+      git -C "$root" worktree add -q "$path" "$name"
+    else
+      git -C "$root" worktree add -q -b "$name" "$path" HEAD
+    fi
+  fi
+  printf '%s' "$path"
 }
 
 cmd_start() {
-  local dir="$PWD" n="$DEFAULT_AGENTS"
+  local dir="$PWD" n="$DEFAULT_AGENTS" nc="$DEFAULT_CODEX"
   while [ $# -gt 0 ]; do
     case "$1" in
       -n|--agents) n="${2:?Zahl fehlt}"; shift 2 ;;
+      -c|--codex)  nc="${2:?Zahl fehlt}"; shift 2 ;;
       -h|--help)   usage; exit 0 ;;
       *)           dir="$1"; shift ;;
     esac
@@ -54,7 +75,11 @@ cmd_start() {
   [ -d "$dir" ] || die "Verzeichnis '$dir' gibt es nicht."
   dir="$(cd "$dir" && pwd)"
   [[ "$n" =~ ^[0-9]+$ ]] || die "-n erwartet eine Zahl."
-  [ "$n" -le 10 ] || die "Mehr als 10 Agenten sind auch mit Max-Abo selten sinnvoll."
+  [[ "$nc" =~ ^[0-9]+$ ]] || die "-c erwartet eine Zahl."
+  [ $((n + nc)) -le 10 ] || die "Mehr als 10 Agenten sind selten sinnvoll – Review wird zum Engpass."
+  if [ "$nc" -gt 0 ] && ! command -v codex >/dev/null 2>&1; then
+    info "Codex nicht installiert – starte ohne Codex-Worker."; nc=0
+  fi
 
   need tmux; need claude
   local s; s="$(session_name "$dir")"
@@ -71,7 +96,8 @@ cmd_start() {
     ensure_worktree_ignored "$dir"
   fi
 
-  info "Starte Cockpit '$s' in $dir mit $n Worker(n)"
+  [ "$is_git" -eq 1 ] || nc=0   # Codex-Worktrees brauchen git
+  info "Starte Cockpit '$s' in $dir mit $n Claude- und $nc Codex-Worker(n)"
 
   # Panes werden über ihre IDs (%N) angesprochen – unabhängig davon,
   # ob base-index 0 oder 1 ist.
@@ -92,15 +118,19 @@ cmd_start() {
   fi
 
   # --- Fenster 2: agents --------------------------------------------
+  local i pane cmd first=1
+  new_agent_pane() {
+    if [ "$first" -eq 1 ]; then
+      first=0
+      tmux new-window -P -F '#{pane_id}' -t "$s" -n agents -c "$1"
+    else
+      tmux split-window -P -F '#{pane_id}' -t "$s:agents" -c "$1"
+      tmux select-layout -t "$s:agents" tiled >/dev/null
+    fi
+  }
   if [ "$n" -gt 0 ]; then
-    local i pane cmd
     for ((i = 1; i <= n; i++)); do
-      if [ "$i" -eq 1 ]; then
-        pane="$(tmux new-window -P -F '#{pane_id}' -t "$s" -n agents -c "$dir")"
-      else
-        pane="$(tmux split-window -P -F '#{pane_id}' -t "$s:agents" -c "$dir")"
-        tmux select-layout -t "$s:agents" tiled >/dev/null
-      fi
+      pane="$(new_agent_pane "$dir")"
       if [ "$is_git" -eq 1 ]; then
         # Eigener Worktree pro Agent -> keine Konflikte beim Editieren.
         # Schlägt fehl, solange dem Ordner noch nicht vertraut wurde:
@@ -112,6 +142,18 @@ cmd_start() {
       tmux select-pane -t "$pane" -T "AGENT $i"
       tmux send-keys   -t "$pane" "$cmd" Enter
     done
+  fi
+  # Codex-Worker (ChatGPT Pro) – zweites Modell, eigenes Kontingent
+  if [ "$nc" -gt 0 ]; then
+    local wt
+    for ((i = 1; i <= nc; i++)); do
+      wt="$(codex_worktree "$dir" "codex-$i")"
+      pane="$(new_agent_pane "$wt")"
+      tmux select-pane -t "$pane" -T "CODEX $i"
+      tmux send-keys   -t "$pane" "codex" Enter
+    done
+  fi
+  if [ "$first" -eq 0 ]; then
     tmux select-layout -t "$s:agents" tiled >/dev/null
   fi
 
@@ -145,11 +187,43 @@ cmd_clean() {
   git worktree prune -v
   info "Verbleibende Worktrees:"
   git worktree list
-  info "Einzelnen entfernen: git worktree remove .claude/worktrees/<name>"
+  info "Einzelnen entfernen: git worktree remove .claude/worktrees/<name>  (Codex: .worktrees/<name>)"
+}
+
+cmd_review() {
+  # Ein anderes Modell findet andere Fehler: Codex prüft, was Claude gebaut hat.
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
+  need codex
+  local base="${1:-}" branch
+  if [ -z "$base" ]; then
+    base="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+    [ -n "$base" ] || { git show-ref --verify --quiet refs/heads/main && base=main || base=master; }
+  fi
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  info "Codex reviewt '$branch' gegen '$base' (ändert nichts) …"
+  codex exec "Review the changes on branch '$branch' compared to '$base' (git diff $base...HEAD). \
+Do not modify any files. Report findings in German, grouped as Blocker / Sollte / Kann, \
+each with file:line, the problem in one sentence and a concrete fix. \
+Focus on bugs, edge cases, security and missing tests."
+}
+
+cmd_init() {
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
+  local root; root="$(git rev-parse --show-toplevel)"
+  ensure_worktree_ignored "$root"
+  if [ -e "$root/.worktreeinclude" ]; then
+    info ".worktreeinclude existiert schon – nicht verändert."
+  else
+    cp "$REPO_DIR/config/worktreeinclude.example" "$root/.worktreeinclude"
+    info ".worktreeinclude angelegt: .env & Co. landen jetzt automatisch in jedem Worktree."
+  fi
+  info "Tipp: Einmal 'claude' im Repo starten und dem Ordner vertrauen, dann 'ai'."
 }
 
 case "${1:-}" in
   task)        shift; cmd_task "$@" ;;
+  review)      shift; cmd_review "$@" ;;
+  init)        shift; cmd_init ;;
   list|agents) shift; need claude; exec claude agents "$@" ;;
   stop)        shift; cmd_stop "$@" ;;
   clean)       shift; cmd_clean ;;

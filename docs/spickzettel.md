@@ -19,6 +19,17 @@
 | `Shift+Tab` | Berechtigungsmodus wechseln (inkl. Plan-Modus) |
 | `Esc` | Laufenden Agenten unterbrechen |
 
+## Codex (ChatGPT Pro)
+
+| Befehl | Wirkung |
+|---|---|
+| `codex` | Interaktive Session im aktuellen Ordner |
+| `codex exec "…"` | Ein Auftrag ohne Rückfragen (Skripte, `ai review`) |
+| `codex resume` | Frühere Session fortsetzen |
+| `/review` | Review: gegen Basis-Branch, uncommittete Änderungen oder Commit |
+| `/permissions` | Festlegen, wann Codex ohne Rückfrage editieren/ausführen darf |
+| `/init` | `AGENTS.md` fürs Projekt erzeugen (gilt auch für Claude Code) |
+
 ## Agent View
 
 | Taste | Wirkung |
@@ -40,6 +51,8 @@ git log --oneline main..worktree-agent-1         # was hat Agent 1 gemacht?
 git diff main...worktree-agent-1                 # sein Diff
 git merge --no-ff worktree-agent-1               # übernehmen (nach Review!)
 git worktree remove .claude/worktrees/agent-1    # aufräumen
+git diff main...codex-1                          # Diff des Codex-Workers
+git worktree remove .worktrees/codex-1           # Codex-Worktree aufräumen
 ```
 
 ## Gute Auftrags-Vorlage

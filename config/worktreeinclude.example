@@ -1,0 +1,7 @@
+# Vorlage für .worktreeinclude (ins Projekt-Root kopieren: ai init)
+# Gitignorierte Dateien, die Claude in JEDEN neuen Worktree mitkopiert.
+# Syntax wie .gitignore. Nur Dateien, die auch gitignored sind, werden kopiert.
+.env
+.env.local
+default-env.json
+.cdsrc-private.json
