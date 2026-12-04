@@ -229,3 +229,12 @@ DESTRUCTIVE_RULES=(
   [ -z "$hits" ] || { echo "$hits"; return 1; }
   grep -q 'mv "$dst" "$dst.bak-$STAMP"' "$REPO_ROOT/setup/02-wsl.sh"
 }
+
+@test "Regel: Agenten dürfen keine Zugangsdaten lesen (SSH, AWS, GitHub-Token, Logins)" {
+  local deny rule
+  deny="$(jq -r '.permissions.deny[]' "$REPO_ROOT/config/settings.json")"
+  for rule in "Read(./.env)" "Read(~/.ssh/**)" "Read(~/.aws/**)" "Read(~/.config/gh/**)" \
+              "Read(~/.claude/.credentials.json)" "Read(~/.codex/auth.json)"; do
+    grep -qxF "$rule" <<<"$deny" || { echo "fehlt in permissions.deny: $rule"; return 1; }
+  done
+}

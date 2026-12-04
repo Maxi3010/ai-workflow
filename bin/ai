@@ -367,6 +367,20 @@ cmd_doctor() {
     if gh auth status >/dev/null 2>&1; then doc_ok "GitHub CLI angemeldet"
     else doc_fail "GitHub CLI nicht angemeldet" "gh auth login"; fi
   fi
+  if command -v claude >/dev/null 2>&1; then
+    if claude auth status >/dev/null 2>&1; then doc_ok "Claude angemeldet"
+    else doc_fail "Claude nicht angemeldet" "claude starten und einloggen (Claude account with subscription)"; fi
+  fi
+  if command -v codex >/dev/null 2>&1; then
+    if codex login status >/dev/null 2>&1; then doc_ok "Codex angemeldet"
+    else doc_fail "Codex nicht angemeldet" "codex starten, 'Sign in with ChatGPT'"; fi
+  fi
+  if command -v bwrap >/dev/null 2>&1; then doc_ok "bubblewrap (Sandbox für Codex)"
+  else doc_warn "bubblewrap fehlt, Codex nutzt die mitgelieferte Version" "sudo apt install -y bubblewrap"; fi
+  if grep -qi microsoft /proc/version 2>/dev/null; then
+    if [ "${BROWSER:-}" = wslview ] && command -v wslview >/dev/null 2>&1; then doc_ok "Login-Links öffnen über wslview"
+    else doc_warn "Login-Links können abgeschnitten werden (client_id fehlt)" "sudo apt install -y wslu, dann export BROWSER=wslview in ~/.zshrc"; fi
+  fi
 
   printf '\n\033[1mKonfiguration\033[0m\n'
   doc_link "$HOME/.tmux.conf"            "$REPO_DIR/config/tmux.conf"

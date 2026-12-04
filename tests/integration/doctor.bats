@@ -107,3 +107,31 @@ teardown() { sandbox_teardown; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"codex kommt aus Windows"* ]]
 }
+
+@test "doctor: erkennt fehlenden Claude-Login" {
+  export CLAUDE_STUB_EXIT=1
+  run ai doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Claude nicht angemeldet"* ]]
+}
+
+@test "doctor: erkennt fehlenden Codex-Login" {
+  export CODEX_STUB_EXIT=1
+  run ai doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Codex nicht angemeldet"* ]]
+}
+
+@test "doctor: prüft die Logins mit den offiziellen Befehlen" {
+  ai doctor >/dev/null || true
+  grep -qx "claude auth status" "$CALLS"
+  grep -qx "codex login status" "$CALLS"
+}
+
+@test "doctor: fehlendes bubblewrap ist nur eine Warnung" {
+  rm "$STUBS/bwrap"
+  PATH="$HOME/.local/bin:$STUBS:/usr/bin:/bin"
+  run ai doctor
+  [[ "$output" == *"bubblewrap fehlt"* ]]
+  [[ "$output" == *"Alles eingerichtet"* ]]
+}

@@ -210,3 +210,25 @@ teardown() { sandbox_teardown; }
   grep -q "curl -fsSL https://claude.ai/install.sh" "$CALLS"
   [[ "$output" != *"Claude Code ist bereits installiert"* ]]
 }
+
+# --- Funde vom ersten echten Lauf (04.12.2026, Teil 2) -------------------
+
+@test "Regression: Codex-Installer fragt nicht 'Start Codex now?' (CODEX_NON_INTERACTIVE)" {
+  grep -q 'CODEX_NON_INTERACTIVE=1 sh' "$SETUP"
+}
+
+@test "setup: installiert bubblewrap für die Codex-Sandbox" {
+  bash "$SETUP" >/dev/null
+  grep -q "apt-get install .*bubblewrap" "$CALLS"
+}
+
+@test "setup: unter WSL BROWSER=wslview, damit Login-Links nicht abgeschnitten werden" {
+  make_stub wslview
+  bash "$SETUP" >/dev/null
+  grep -qxF 'export BROWSER=wslview' "$HOME/.bashrc"
+}
+
+@test "setup: ohne wslview wird kein BROWSER gesetzt" {
+  bash "$SETUP" >/dev/null
+  if grep -q 'BROWSER=' "$HOME/.bashrc"; then return 1; fi
+}
