@@ -124,7 +124,7 @@ load ../helpers
 }
 
 @test "Shell-Skripte enthalten keine Windows-Zeilenenden" {
-  ! grep -l $'\r' "$REPO_ROOT"/bin/ai "$REPO_ROOT"/setup/*.sh "$REPO_ROOT"/scripts/*.sh "$REPO_ROOT"/.githooks/*
+  if grep -l $'\r' "$REPO_ROOT"/bin/ai "$REPO_ROOT"/setup/*.sh "$REPO_ROOT"/scripts/*.sh "$REPO_ROOT"/.githooks/*; then return 1; fi
 }
 
 @test "Ausführbare Skripte sind ausführbar" {
@@ -174,5 +174,58 @@ load ../helpers
 @test "Windows-Setup fragt vor dem Ändern der Zuklapp-Einstellung (nur Netzbetrieb)" {
   grep -q 'Read-Host' "$REPO_ROOT/setup/01-windows.ps1"
   grep -q 'setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0' "$REPO_ROOT/setup/01-windows.ps1"
-  ! grep -q 'setdcvalueindex' "$REPO_ROOT/setup/01-windows.ps1"
+  if grep -q 'setdcvalueindex' "$REPO_ROOT/setup/01-windows.ps1"; then return 1; fi
+}
+
+# --- Nichts löschen ohne Erlaubnis -------------------------------------
+
+# Alle Befehle, die Daten löschen oder unwiderruflich verändern
+DESTRUCTIVE_RULES=(
+  "Bash(rm *)" "Bash(rmdir *)" "Bash(unlink *)" "Bash(shred *)" "Bash(truncate *)"
+  "Bash(find * -delete*)"
+  "Bash(git clean *)" "Bash(git reset --hard*)" "Bash(git checkout -- *)" "Bash(git restore *)"
+  "Bash(git branch -d *)" "Bash(git branch -D *)" "Bash(git branch --delete *)"
+  "Bash(git stash drop *)" "Bash(git stash clear*)" "Bash(git worktree remove *)"
+  "Bash(git push * --delete *)" "Bash(git push --force-with-lease *)"
+  "Bash(git rebase *)" "Bash(git filter-branch *)"
+  "Bash(gh repo delete *)" "Bash(gh release delete *)" "Bash(claude rm *)"
+)
+
+@test "Regel: jedes Löschen fragt vorher nach (permissions.ask)" {
+  local ask rule
+  ask="$(jq -r '.permissions.ask[]' "$REPO_ROOT/config/settings.json")"
+  for rule in "${DESTRUCTIVE_RULES[@]}"; do
+    grep -qxF "$rule" <<<"$ask" || { echo "fehlt in permissions.ask: $rule"; return 1; }
+  done
+}
+
+@test "Regel: keine allow-Regel erlaubt Löschen ohne Rückfrage" {
+  local allow
+  allow="$(jq -r '.permissions.allow[]' "$REPO_ROOT/config/settings.json")"
+  # Breite Regeln, die rm, git reset, git clean, git branch -D usw. miterlauben würden
+  if grep -E '^Bash\((rm|rmdir|unlink|shred|truncate|find|git clean|git reset|git restore|git stash|git rebase|git branch|git push|gh|claude)( \*)?\)$' <<<"$allow"; then return 1; fi
+  if grep -E '^Bash\(\*\)$|^Bash$' <<<"$allow"; then return 1; fi
+}
+
+@test "Regel: Force-Push bleibt ganz verboten" {
+  jq -r '.permissions.deny[]' "$REPO_ROOT/config/settings.json" | grep -qxF 'Bash(git push --force *)'
+}
+
+@test "Regel: kein Agent startet mit abgeschalteten Rückfragen" {
+  if grep -rn -- '--dangerously-skip-permissions\|bypassPermissions\|"defaultMode": *"auto"' \
+    "$REPO_ROOT/bin" "$REPO_ROOT/config" "$REPO_ROOT/setup"; then return 1; fi
+}
+
+@test "Regel: CLAUDE.md verlangt ausdrückliche Erlaubnis vor dem Löschen" {
+  grep -q "Nichts löschen oder unwiderruflich ändern ohne Maximilians ausdrückliche Erlaubnis" "$REPO_ROOT/config/CLAUDE.md"
+  grep -q "Ein Ja gilt nur für diesen einen Schritt" "$REPO_ROOT/config/CLAUDE.md"
+}
+
+@test "Eigene Skripte löschen nichts: Setup sichert statt zu überschreiben, ai nutzt kein rm" {
+  # Hinweistexte (info/echo/warn/Kommentare) zählen nicht, nur ausgeführte Befehle
+  local hits
+  hits="$(grep -nE '(^|[;&| ])rm( |$)|git (clean|reset --hard|branch -[dD])|worktree remove' \
+    "$REPO_ROOT/bin/ai" "$REPO_ROOT/setup/02-wsl.sh" | grep -vE ':[0-9]+:\s*(#|info |echo |warn |die )' || true)"
+  [ -z "$hits" ] || { echo "$hits"; return 1; }
+  grep -q 'mv "$dst" "$dst.bak-$STAMP"' "$REPO_ROOT/setup/02-wsl.sh"
 }

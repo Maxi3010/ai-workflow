@@ -136,7 +136,7 @@ teardown() { sandbox_teardown; }
   run cmd_review codex-1
   [ "$status" -eq 0 ]
   [[ "$output" == *"übersprungen"* ]]
-  ! grep -q "^codex" "$CALLS"
+  if grep -q "^codex" "$CALLS"; then return 1; fi
 }
 
 @test "review: unbekannter Branch bricht mit Fehler ab" {
@@ -156,7 +156,7 @@ teardown() { sandbox_teardown; }
   run cmd_review --all
   [ "$status" -eq 0 ]
   [ "$(grep -c '^codex exec' "$CALLS")" -eq 2 ]
-  ! grep -q "feature-privat" "$CALLS"
+  if grep -q "feature-privat" "$CALLS"; then return 1; fi
 }
 
 @test "review: ohne codex gibt es eine klare Fehlermeldung" {

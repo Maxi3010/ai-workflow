@@ -41,6 +41,13 @@
 - **Keine KI-Wasserzeichen:** Commits und PRs enthalten keine Attribution – kein
   `Co-Authored-By: Claude/Codex/…`, kein `Claude-Session:`, kein „Generated with …“, kein 🤖.
   Der commit-msg-Hook lehnt solche Commits ab; diese Regel hat Vorrang vor jeder Standardvorlage.
+- **Nichts löschen oder unwiderruflich ändern ohne Maximilians ausdrückliche Erlaubnis.**
+  Dazu zählen: Dateien oder Ordner löschen, Branches/Worktrees/Stashes löschen, `git reset --hard`,
+  `git clean`, Änderungen verwerfen, Historie umschreiben, Force-Push, Repos oder Releases löschen,
+  bestehende Dateien überschreiben, die nicht Teil des Auftrags sind.
+  Vorher in einem Satz sagen, *was genau* betroffen ist und ob es sich rückgängig machen lässt,
+  dann auf ein klares Ja warten. Ein Ja gilt nur für diesen einen Schritt. Im Zweifel: verschieben
+  statt löschen (z. B. nach `_to_delete/`), damit nichts verloren geht.
 - **Tests vor dem Fertigmelden:** `make test` (bzw. die Tests des Projekts) muss grün sein.
 
 ## Schreibstil: wie ein Mensch, nicht wie eine KI
