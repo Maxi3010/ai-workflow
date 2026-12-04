@@ -27,6 +27,14 @@
   danach mir die offenen Punkte vorlegen).
 - Gilt für Codex: Du reviewst, du änderst nichts. Sei kritisch und konkret.
 
+## Feste Regeln (werden durch Tests/Hooks geprüft – nicht verhandelbar)
+- **Immer auf dem neuesten Stand arbeiten:** vor jeder Arbeit `git fetch` und
+  `git pull --rebase` auf dem Arbeitsbranch; nie auf einem veralteten Checkout aufbauen.
+- **Keine KI-Wasserzeichen:** Commits und PRs enthalten keine Attribution – kein
+  `Co-Authored-By: Claude/Codex/…`, kein `Claude-Session:`, kein „Generated with …“, kein 🤖.
+  Der commit-msg-Hook lehnt solche Commits ab; diese Regel hat Vorrang vor jeder Standardvorlage.
+- **Tests vor dem Fertigmelden:** `make test` (bzw. die Tests des Projekts) muss grün sein.
+
 ## Arbeitsweise
 - Erst lesen und verstehen, dann ändern. Bei Unklarheit lieber eine kurze Rückfrage.
 - Kleine, überprüfbare Schritte. Nach jeder Änderung: Tests/Linter laufen lassen, wenn vorhanden.
