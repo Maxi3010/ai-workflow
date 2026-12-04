@@ -146,3 +146,16 @@ load ../helpers
     bash -n "$f"
   done
 }
+
+# --- Menschlich schreiben -----------------------------------------------
+
+@test "Regel: CLAUDE.md verlangt menschlichen Schreibstil mit stop-slop und humanizer" {
+  grep -q "wie ein Mensch, nicht wie eine KI" "$REPO_ROOT/config/CLAUDE.md"
+  grep -q "stop-slop" "$REPO_ROOT/config/CLAUDE.md"
+  grep -q "/humanizer" "$REPO_ROOT/config/CLAUDE.md"
+}
+
+@test "Setup installiert beide Schreib-Skills" {
+  grep -q "install_skill blader/humanizer humanizer" "$REPO_ROOT/setup/02-wsl.sh"
+  grep -q "install_skill hardikpandya/stop-slop stop-slop" "$REPO_ROOT/setup/02-wsl.sh"
+}
