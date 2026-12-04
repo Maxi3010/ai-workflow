@@ -61,6 +61,10 @@
       "Read(./.env.*)",
       "Read(./secrets/**)",
       "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.codex/auth.json)",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(rm -rf /*)"

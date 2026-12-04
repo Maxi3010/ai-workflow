@@ -94,6 +94,8 @@ claude             # einmal einloggen, dann /exit
 codex              # "Sign in with ChatGPT", dann /quit
 ```
 
+Beim ersten `claude` und `codex` öffnet sich der Browser zum Einloggen. Unter WSL kann der Link dabei abgeschnitten werden, dann meldet die Seite „Fehlender client_id Parameter“. Das Setup installiert deshalb `wslu` und setzt `BROWSER=wslview`. Klappt es trotzdem nicht, den vollständigen Link aus dem Terminal kopieren und selbst im Browser öffnen.
+
 Das Skript installiert tmux, git, die GitHub CLI, ripgrep, fzf, Claude Code und Codex. Die Konfiguration verlinkt es aus diesem Repo nach `~`, statt sie zu kopieren. Änderungen am Setup landen dadurch automatisch in git.
 
 | Datei im Repo | Ziel | Inhalt |
@@ -250,6 +252,10 @@ Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `
 | Nichts löschen ohne meine Erlaubnis | `permissions.ask` in `settings.json` für rm, git clean, reset --hard, Branch-Löschen, Rebase und Ähnliches; Regel in `CLAUDE.md`; Test, dass keine allow-Regel das aushebelt und kein Agent ohne Rückfragen startet |
 | Texte klingen menschlich | humanizer und stop-slop, Schreibregeln in `CLAUDE.md`, Test |
 | Englische Ordnernamen (`projects`) | Test über Doku und Skripte |
+
+Claude Code startet seit Version 2.1.283 im Auto-Modus und beantwortet die meisten Rückfragen selbst. Die `ask`-Regeln gelten trotzdem: Löschen und Co. fragt immer mich, und `deny`-Regeln blockieren in jedem Modus ([Permission modes](https://code.claude.com/docs/en/permission-modes)). Wer bei jeder Dateiänderung gefragt werden will, setzt `"defaultMode": "default"` unter `permissions`.
+
+Agenten dürfen außerdem keine Zugangsdaten lesen: `.env`, `~/.ssh`, `~/.aws`, das GitHub-Token in `~/.config/gh` und die Logins von Claude und Codex stehen auf `deny`.
 
 Die Löschregel hat eine Grenze: Claude Code prüft den Befehlstext. Löscht ein Agent über einen Umweg, etwa ein Python-Skript, greift die Rückfrage nicht. Dafür steht die Regel zusätzlich in `CLAUDE.md`, und die Agenten arbeiten in eigenen Worktrees, sodass dein Hauptordner unberührt bleibt.
 

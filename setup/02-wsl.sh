@@ -67,7 +67,11 @@ fi
 # --- 1. Pakete --------------------------------------------------------
 step "Basis-Pakete (tmux, git, gh, ripgrep, fzf, jq, Test-Tools …)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq tmux git curl ripgrep fzf jq unzip build-essential bats shellcheck >/dev/null
+# bubblewrap: Sandbox für Codex · wslu: wslview öffnet Links korrekt im Windows-Browser
+sudo apt-get install -y -qq tmux git curl ripgrep fzf jq unzip build-essential bats shellcheck bubblewrap >/dev/null
+if grep -qi microsoft /proc/version 2>/dev/null; then
+  sudo apt-get install -y -qq wslu >/dev/null 2>&1 || warn "wslu nicht installierbar – Login-Links ggf. von Hand kopieren"
+fi
 if ! have gh; then
   sudo apt-get install -y -qq gh >/dev/null 2>&1 || warn "gh (GitHub CLI) nicht über apt verfügbar – siehe https://cli.github.com"
 fi
@@ -79,6 +83,12 @@ step "PATH"
 export PATH="$HOME/.local/bin:$PATH"
 # shellcheck disable=SC2016  # $HOME/$PATH sollen erst in der Shell aufgelöst werden
 add_to_shell_rc 'export PATH="$HOME/.local/bin:$PATH"'
+# Unter WSL schneidet der Umweg über cmd.exe lange Login-Links am ersten '&' ab
+# ("Fehlender client_id Parameter"). wslview reicht den Link vollständig weiter.
+if have wslview; then
+  add_to_shell_rc 'export BROWSER=wslview'
+  export BROWSER=wslview
+fi
 FAILED=()
 
 # --- 2. Claude Code ---------------------------------------------------
@@ -101,7 +111,8 @@ step "Codex CLI"
 if have codex; then
   ok "Codex ist bereits installiert"
 else
-  curl -fsSL https://chatgpt.com/codex/install.sh | sh || true
+  # CODEX_NON_INTERACTIVE: keine Rückfrage "Start Codex now?" mitten im Setup
+  curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh || true
   # Plan B: npm – aber nur ein Linux-npm (mit node), nie das npm aus Windows
   if ! have codex; then
     if have npm && have node; then
