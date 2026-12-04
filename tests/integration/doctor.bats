@@ -129,6 +129,8 @@ teardown() { sandbox_teardown; }
 }
 
 @test "doctor: fehlendes bubblewrap ist nur eine Warnung" {
+  # Auf manchen Maschinen (z. B. GitHub-Runner) ist bwrap systemweit installiert
+  if PATH="/usr/bin:/bin" command -v bwrap >/dev/null; then skip "bwrap ist im System installiert"; fi
   rm "$STUBS/bwrap"
   PATH="$HOME/.local/bin:$STUBS:/usr/bin:/bin"
   run ai doctor
