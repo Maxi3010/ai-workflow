@@ -1,0 +1,21 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # ganze Historie – für die Wasserzeichen-Prüfung
+      - name: Test-Werkzeuge installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats tmux shellcheck jq
+      - name: Einzelprüfungen (Regeln, Konfiguration, Doku, Wasserzeichen)
+        run: make test-checks
+      - name: Unit-Tests
+        run: make test-unit
+      - name: Integrationstests
+        run: make test-integration

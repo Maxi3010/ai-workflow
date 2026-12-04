@@ -3,7 +3,7 @@
 #  ai-workflow  |  Schritt 2: Linux-Umgebung in WSL (Ubuntu)
 #
 #  Ausführen im Ubuntu-Terminal:
-#    bash ~/ai-workflow/setup/02-wsl.sh
+#    bash ~/projects/ai-workflow/setup/02-wsl.sh
 #
 #  Idempotent: kann beliebig oft erneut laufen. Bestehende Konfigs
 #  werden vorher als *.bak-<datum> gesichert.
@@ -40,9 +40,9 @@ else
 fi
 
 # --- 1. Pakete --------------------------------------------------------
-step "Basis-Pakete (tmux, git, gh, ripgrep, fzf, jq …)"
+step "Basis-Pakete (tmux, git, gh, ripgrep, fzf, jq, Test-Tools …)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq tmux git curl ripgrep fzf jq unzip build-essential >/dev/null
+sudo apt-get install -y -qq tmux git curl ripgrep fzf jq unzip build-essential bats shellcheck >/dev/null
 if ! command -v gh >/dev/null 2>&1; then
   sudo apt-get install -y -qq gh >/dev/null 2>&1 || warn "gh (GitHub CLI) nicht über apt verfügbar – siehe https://cli.github.com"
 fi
@@ -103,9 +103,28 @@ git config --global init.defaultBranch main
 git config --global pull.rebase true
 # Windows-Zeilenenden nicht in Linux-Repos schleppen
 git config --global core.autocrlf input
+# Immer den neuesten Stand holen, verwaiste Remote-Branches aufräumen
+git config --global fetch.prune true
 ok "Git konfiguriert als $(git config --global user.name)"
 
-# --- 5. Abschluss -----------------------------------------------------
+# Hook gegen KI-Wasserzeichen in Commits dieses Repos
+git -C "$REPO_DIR" config core.hooksPath .githooks
+ok "commit-msg-Hook aktiv (keine KI-Attribution in Commits)"
+
+# --- 5. Projekt-Ordner (englische Namen) -----------------------------
+step "Projekt-Ordner"
+mkdir -p "$HOME/projects"
+ok "$HOME/projects angelegt (hier liegen Repos für die Agenten-Arbeit)"
+# Windows-Projekte bequem erreichbar machen: ~/win-projects -> C:\Users\<ich>\Projects
+if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+  winprofile="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')" 2>/dev/null || true)"
+  if [ -n "$winprofile" ] && [ -d "$winprofile/Projects" ] && [ ! -e "$HOME/win-projects" ]; then
+    ln -s "$winprofile/Projects" "$HOME/win-projects"
+    ok "$HOME/win-projects -> $winprofile/Projects"
+  fi
+fi
+
+# --- 6. Abschluss -----------------------------------------------------
 step "Fertig"
 cat <<EOF
 
@@ -117,7 +136,7 @@ cat <<EOF
     4) codex                     # "Sign in with ChatGPT" (Pro), dann /quit
 
   Danach täglich:
-    cd ~/projekte/<repo>
+    cd ~/projects/<repo>
     ai                           # Cockpit: Orchestrator + Agenten in tmux
 
   Hilfe:  ai help

@@ -93,6 +93,7 @@ Codex als Worker in eigenem Worktree: `ai -c 1` (Pane *CODEX 1*, Branch `codex-1
 ### Schritt 1 – Windows (PowerShell als Administrator)
 
 ```powershell
+mkdir $HOME\Projects -Force; cd $HOME\Projects
 git clone https://github.com/Maxi3010/ai-workflow.git
 cd ai-workflow
 Set-ExecutionPolicy -Scope Process Bypass -Force
@@ -107,8 +108,8 @@ Installiert WSL2 + Ubuntu, Windows Terminal, eine Programmierschrift und legt ei
 „Ubuntu“ aus dem Startmenü öffnen, Benutzer anlegen, dann:
 
 ```bash
-git clone https://github.com/Maxi3010/ai-workflow.git ~/ai-workflow
-bash ~/ai-workflow/setup/02-wsl.sh
+git clone https://github.com/Maxi3010/ai-workflow.git ~/projects/ai-workflow
+bash ~/projects/ai-workflow/setup/02-wsl.sh
 exec bash
 gh auth login      # GitHub verbinden
 claude             # einmal einloggen, dann /exit
@@ -127,15 +128,18 @@ meinem Setup versioniert).
 | `config/agents/*.md` | `~/.claude/agents/` | Eigene Subagents |
 | `bin/ai` | `~/.local/bin/ai` | Cockpit-Launcher |
 
-> **Projekte in WSL ablegen**, nicht unter `/mnt/c/...` – das Linux-Dateisystem ist um ein
-> Vielfaches schneller. Ich nutze `~/projekte/`. VS Code öffnet sie mit `code .` direkt aus WSL.
+> **Ordnernamen auf Englisch:** Meine Projekte liegen in `~/projects` (WSL) bzw.
+> `C:\Users\<ich>\Projects` (Windows). Für Agenten-Arbeit klone ich Repos nach `~/projects` in WSL –
+> das Linux-Dateisystem ist um ein Vielfaches schneller als `/mnt/c/...`. Damit ich trotzdem bequem an
+> die Windows-Projekte komme, legt das Setup den Link `~/win-projects` an. VS Code öffnet WSL-Projekte
+> mit `code .` direkt aus Ubuntu.
 
 ---
 
 ## Täglicher Workflow
 
 ```bash
-cd ~/projekte/mein-repo
+cd ~/projects/my-repo
 ai                 # Cockpit starten (oder wieder anhängen)
 ```
 
@@ -228,18 +232,54 @@ nur von mir.** Aufräumen: `ai clean`.
 
 ---
 
+## Tests – meine Regeln als Code
+
+Alles, was ich KI-Agenten sonst immer wieder sagen müsste, steht als automatischer Test im Repo.
+Bricht jemand eine Vereinbarung (ich, Claude oder Codex), wird der Test rot.
+
+```bash
+make test               # alles (≈ 80 Tests)
+make test-unit          # Funktionen von bin/ai und der Wasserzeichen-Prüfung einzeln
+make test-integration   # echtes tmux-Cockpit + Setup-Skript in einer Sandbox
+make test-checks        # Einzelprüfungen: Regeln, Konfiguration, Doku, Dateiformate, Lint
+```
+
+| Ebene | Was geprüft wird | Beispiele |
+|---|---|---|
+| **Unit** (`tests/unit/`) | Jede Funktion für sich, ohne tmux | Session-Namen, Argumentprüfung, Worktrees, `ai review`, Wasserzeichen-Erkennung |
+| **Integration** (`tests/integration/`) | Zusammenspiel in echter Umgebung | Cockpit-Layout in tmux, Worker-Start, Fallback ohne Trust, Setup-Skript inkl. Backups und Idempotenz |
+| **Einzelprüfungen** (`tests/checks/`) | Feste Regeln und Konsistenz | keine KI-Wasserzeichen in der Historie, „immer neuester Stand“, Codex-Review-Pflicht, englische Ordnernamen, README passt zum Code |
+
+Alle Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `claude`, `codex`,
+`apt-get`, `curl` und `sudo` werden durch Attrappen ersetzt, die nur protokollieren – es wird nichts
+installiert und kein Kontingent verbraucht.
+
+### Feste Regeln, die automatisch durchgesetzt werden
+
+| Regel | Durchgesetzt durch |
+|---|---|
+| **Keine KI-Wasserzeichen** (`Co-Authored-By: Claude`, `Claude-Session`, „Generated with …“) | `attribution` in `settings.json` + Regel in `CLAUDE.md` + **commit-msg-Hook** (`.githooks/`) + Test über die ganze Historie |
+| **Immer auf dem neuesten Stand arbeiten** | Regel in `CLAUDE.md`, `pull.rebase` + `fetch.prune` im Setup, Test |
+| **Codex prüft, bevor etwas „fertig“ ist** | Regel in `CLAUDE.md`, `ai review` ohne Rückfrage erlaubt, Test |
+| **Englische Ordnernamen** (`projects`) | Test über Doku und Skripte |
+
+Der Hook ist nach `setup/02-wsl.sh` aktiv, sonst mit `make hooks`.
+
+---
+
 ## Spickzettel
 
 | Befehl | Wirkung |
 |---|---|
 | `ai` | Cockpit im aktuellen Repo (3 Worker) |
-| `ai -n 3` / `ai -c 1` / `ai ~/projekte/x` | Mehr Claude-Worker / zusätzlich Codex-Worker / anderes Verzeichnis |
+| `ai -n 3` / `ai -c 1` / `ai ~/projects/x` | Mehr Claude-Worker / zusätzlich Codex-Worker / anderes Verzeichnis |
 | `ai task "…"` | Claude-Hintergrund-Agent losschicken |
 | `ai review [branch]` / `ai review --all` | Codex prüft einen / alle Agenten-Branches → `.git/ai-reviews/` |
 | `ai list` | Agent View im Vollbild |
 | `ai init` | Projekt vorbereiten (`.worktreeinclude`) |
 | `ai stop` | Cockpit schließen (Hintergrund-Agenten laufen weiter) |
 | `ai clean` | Verwaiste Worktrees aufräumen |
+| `ai help` | Alle Befehle anzeigen |
 
 | Taste | Wirkung |
 |---|---|
@@ -306,6 +346,10 @@ ai-workflow/
 │       ├── researcher.md
 │       └── test-writer.md
 ├── docs/spickzettel.md
+├── scripts/check-no-ai-attribution.sh  ← Wasserzeichen-Prüfung (Hook, Tests, CI)
+├── .githooks/commit-msg    ← lehnt Commits mit KI-Attribution ab
+├── tests/                  ← unit/ · integration/ · checks/  (bats)
+├── Makefile                ← make test
 └── setup/
     ├── 01-windows.ps1      ← WSL2, Terminal, Schrift
     └── 02-wsl.sh           ← Pakete, Claude Code, Codex, Symlinks

@@ -68,5 +68,5 @@ Write-Host "Fertig mit Schritt 1." -ForegroundColor Green
 Write-Host "  1) Rechner neu starten (falls WSL frisch installiert wurde)"
 Write-Host "  2) 'Ubuntu' aus dem Startmenü öffnen, Benutzer + Passwort anlegen"
 Write-Host "  3) Im Ubuntu-Terminal:"
-Write-Host "       git clone https://github.com/Maxi3010/ai-workflow.git ~/ai-workflow"
-Write-Host "       bash ~/ai-workflow/setup/02-wsl.sh"
+Write-Host "       git clone https://github.com/Maxi3010/ai-workflow.git ~/projects/ai-workflow"
+Write-Host "       bash ~/projects/ai-workflow/setup/02-wsl.sh"

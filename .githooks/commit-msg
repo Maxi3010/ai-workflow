@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Lehnt Commits mit KI-Attribution ab (Co-Authored-By: Claude, Claude-Session, …).
+# Aktivieren:  git config core.hooksPath .githooks   (macht 'make hooks' bzw. setup/02-wsl.sh)
+exec "$(git rev-parse --show-toplevel)/scripts/check-no-ai-attribution.sh" "$1"

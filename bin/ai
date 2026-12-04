@@ -23,14 +23,14 @@ set -euo pipefail
 
 DEFAULT_AGENTS="${AI_AGENTS:-2}"   # Claude Pro: 2 Worker + Orchestrator
 DEFAULT_CODEX="${AI_CODEX:-0}"     # Codex ist Reviewer; Codex-Worker nur bei Bedarf (-c N)
-REPO_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 
 die()  { printf '\033[31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '\033[36m›\033[0m %s\n' "$*"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' fehlt – bitte setup/02-wsl.sh ausführen."; }
 
-usage() { sed -n '3,20p' "$0" | sed 's/^#  \{0,1\}//; s/^#$//'; }
+usage() { sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^#  \{0,1\}//; s/^#$//'; }
 
 session_name() {
   # tmux-taugliche Kurzform des Projektordners
@@ -84,19 +84,21 @@ cmd_start() {
   fi
 
   need tmux; need claude
+
+  # Erst die Repo-Wurzel bestimmen, dann den Session-Namen – sonst heißt die
+  # Session aus einem Unterordner anders, als 'ai stop' sie sucht.
+  local is_git=0
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    is_git=1
+    dir="$(git -C "$dir" rev-parse --show-toplevel)"
+  fi
   local s; s="$(session_name "$dir")"
 
   if tmux has-session -t "$s" 2>/dev/null; then
     info "Cockpit '$s' läuft schon – hänge an."
     attach_session "$s"; return
   fi
-
-  local is_git=0
-  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    is_git=1
-    dir="$(git -C "$dir" rev-parse --show-toplevel)"
-    ensure_worktree_ignored "$dir"
-  fi
+  [ "$is_git" -eq 0 ] || ensure_worktree_ignored "$dir"
 
   [ "$is_git" -eq 1 ] || nc=0   # Codex-Worktrees brauchen git
   info "Starte Cockpit '$s' in $dir mit $n Claude- und $nc Codex-Worker(n)"
@@ -176,6 +178,8 @@ cmd_start() {
 }
 
 attach_session() {
+  # AI_NO_ATTACH=1: Session nur anlegen (Skripte, Tests, CI)
+  if [ "${AI_NO_ATTACH:-0}" = "1" ]; then info "Session '$1' bereit (nicht angehängt)."; return; fi
   if [ -n "${TMUX:-}" ]; then tmux switch-client -t "$1"; else tmux attach -t "$1"; fi
 }
 
@@ -261,13 +265,20 @@ cmd_init() {
   info "Tipp: Einmal 'claude' im Repo starten und dem Ordner vertrauen, dann 'ai'."
 }
 
-case "${1:-}" in
-  task)        shift; cmd_task "$@" ;;
-  review)      shift; cmd_review "$@" ;;
-  init)        shift; cmd_init ;;
-  list|agents) shift; need claude; exec claude agents "$@" ;;
-  stop)        shift; cmd_stop "$@" ;;
-  clean)       shift; cmd_clean ;;
-  help|-h|--help) usage ;;
-  *)           cmd_start "$@" ;;
-esac
+main() {
+  case "${1:-}" in
+    task)        shift; cmd_task "$@" ;;
+    review)      shift; cmd_review "$@" ;;
+    init)        shift; cmd_init ;;
+    list|agents) shift; need claude; exec claude agents "$@" ;;
+    stop)        shift; cmd_stop "$@" ;;
+    clean)       shift; cmd_clean ;;
+    help|-h|--help) usage ;;
+    *)           cmd_start "$@" ;;
+  esac
+}
+
+# Nur ausführen, wenn direkt aufgerufen – beim 'source' (Unit-Tests) nur Funktionen laden.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
