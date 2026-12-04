@@ -89,6 +89,31 @@ mkdir -p "$HOME/.local/bin"
 backup_and_link "$REPO_DIR/bin/ai" "$HOME/.local/bin/ai"
 chmod +x "$REPO_DIR/bin/ai"
 
+# --- 3b. Schreib-Skills: klingen wie ein Mensch, nicht wie KI --------
+# Werden geklont (nicht kopiert): jeder Setup-Lauf holt mit git pull den neuesten Stand.
+# Beide Tools lesen Skills als Ordner mit SKILL.md – ein Klon, zwei Symlinks.
+step "Schreib-Skills (humanizer, stop-slop)"
+SKILL_BASE_URL="${AI_SKILL_BASE_URL:-https://github.com}"
+SKILL_HOME="$HOME/.local/share/ai-skills"
+install_skill() {
+  # $1 = owner/repo, $2 = Skill-Name
+  local repo="$1" name="$2" dir="$SKILL_HOME/$2"
+  if [ -d "$dir/.git" ]; then
+    git -C "$dir" pull -q --ff-only && ok "$name aktualisiert" || warn "$name: Update fehlgeschlagen"
+  else
+    mkdir -p "$SKILL_HOME"
+    if git clone -q --depth 1 "$SKILL_BASE_URL/$repo" "$dir"; then
+      ok "$name installiert ($repo)"
+    else
+      warn "$name: Klonen fehlgeschlagen – übersprungen"; return 0
+    fi
+  fi
+  backup_and_link "$dir" "$HOME/.claude/skills/$name"
+  backup_and_link "$dir" "$HOME/.codex/skills/$name"
+}
+install_skill blader/humanizer humanizer
+install_skill hardikpandya/stop-slop stop-slop
+
 # --- 4. Git-Grundeinstellungen ---------------------------------------
 step "Git"
 if [ -z "$(git config --global user.name || true)" ]; then

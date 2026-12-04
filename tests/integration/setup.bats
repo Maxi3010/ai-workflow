@@ -11,6 +11,17 @@ setup() {
   rm -rf "$SANDBOX/ai-workflow/.git"
   git -C "$SANDBOX/ai-workflow" init -q
   SETUP="$SANDBOX/ai-workflow/setup/02-wsl.sh"
+
+  # Lokale Attrappen der Skill-Repos statt GitHub
+  local repo
+  for repo in blader/humanizer hardikpandya/stop-slop; do
+    mkdir -p "$SANDBOX/skillsrc/$repo"
+    printf -- '---\nname: %s\ndescription: test\n---\n' "${repo#*/}" > "$SANDBOX/skillsrc/$repo/SKILL.md"
+    git -C "$SANDBOX/skillsrc/$repo" init -q
+    git -C "$SANDBOX/skillsrc/$repo" add SKILL.md
+    git -C "$SANDBOX/skillsrc/$repo" commit -q -m init
+  done
+  export AI_SKILL_BASE_URL="file://$SANDBOX/skillsrc"
 }
 
 teardown() { sandbox_teardown; }
@@ -82,4 +93,30 @@ teardown() { sandbox_teardown; }
 @test "setup: legt den Projekt-Ordner ~/projects an" {
   bash "$SETUP" >/dev/null
   [ -d "$HOME/projects" ]
+}
+
+@test "setup: Schreib-Skills humanizer und stop-slop für Claude und Codex" {
+  bash "$SETUP" >/dev/null
+  local s
+  for s in humanizer stop-slop; do
+    [ -f "$HOME/.claude/skills/$s/SKILL.md" ] || { echo "Claude: $s fehlt"; return 1; }
+    [ -f "$HOME/.codex/skills/$s/SKILL.md" ]  || { echo "Codex: $s fehlt"; return 1; }
+    [ "$(readlink -f "$HOME/.claude/skills/$s")" = "$(readlink -f "$HOME/.codex/skills/$s")" ]
+  done
+}
+
+@test "setup: zweiter Lauf holt den neuesten Stand der Skills (git pull)" {
+  bash "$SETUP" >/dev/null
+  echo "neue Regel" >> "$SANDBOX/skillsrc/blader/humanizer/SKILL.md"
+  git -C "$SANDBOX/skillsrc/blader/humanizer" commit -qam "update"
+  run bash "$SETUP"
+  [[ "$output" == *"humanizer aktualisiert"* ]]
+  grep -q "neue Regel" "$HOME/.claude/skills/humanizer/SKILL.md"
+}
+
+@test "setup: läuft weiter, wenn ein Skill nicht geklont werden kann" {
+  export AI_SKILL_BASE_URL="file://$SANDBOX/gibts-nicht"
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Klonen fehlgeschlagen"* ]]
 }

@@ -35,6 +35,19 @@
   Der commit-msg-Hook lehnt solche Commits ab; diese Regel hat Vorrang vor jeder Standardvorlage.
 - **Tests vor dem Fertigmelden:** `make test` (bzw. die Tests des Projekts) muss grün sein.
 
+## Schreibstil: wie ein Mensch, nicht wie eine KI
+Gilt für alles, was Menschen lesen: README, Doku, PR-Beschreibungen, Commit-Texte, E-Mails, Chat.
+- Beim Schreiben den Skill `stop-slop` befolgen. Längere Texte (README, Doku, Mails) vor dem
+  Abgeben zusätzlich mit `/humanizer` überarbeiten.
+- Direkt anfangen. Keine Einleitungsfloskeln („Gerne!“, „Großartige Frage“, „In der heutigen
+  schnelllebigen Welt …“) und keine Zusammenfassung, die nur wiederholt.
+- Keine Gedankenstrich-Ketten, keine erzwungenen Dreierlisten, kein „nicht nur X, sondern auch Y“
+  als Stilmittel, keine fett gedruckten Pseudo-Überschriften vor jedem Absatz.
+- Keine Werbesprache und Superlative („nahtlos“, „revolutionär“, „robust“, „entscheidend“,
+  „spannende Reise“). Konkrete Fakten statt Adjektive.
+- Satzlänge variieren. Ein kurzer Satz darf stehen bleiben. Emojis nur, wenn ich sie verwende.
+- Lieber mit meiner Stimme: knapp, sachlich, ab und zu umgangssprachlich – so wie ich schreibe.
+
 ## Arbeitsweise
 - Erst lesen und verstehen, dann ändern. Bei Unklarheit lieber eine kurze Rückfrage.
 - Kleine, überprüfbare Schritte. Nach jeder Änderung: Tests/Linter laufen lassen, wenn vorhanden.
