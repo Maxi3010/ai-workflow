@@ -21,6 +21,7 @@
       "Bash(git worktree list *)",
       "Bash(ai review)",
       "Bash(ai review *)",
+      "Bash(ai cloud *)",
       "Bash(ls *)",
       "Bash(rg *)",
       "Bash(npm test *)",

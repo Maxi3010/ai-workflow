@@ -211,3 +211,81 @@ teardown() { sandbox_teardown; }
     [[ "$output" == *"$cmd"* ]] || { echo "fehlt in der Hilfe: $cmd"; return 1; }
   done
 }
+
+# --- cmd_cloud / cmd_awake ---------------------------------------------
+
+cloud_repo() {
+  # Repo mit Remote, damit @{upstream} existiert
+  new_repo "$SANDBOX/repo"
+  git clone -q --bare "$SANDBOX/repo" "$SANDBOX/origin.git"
+  git -C "$SANDBOX/repo" remote add origin "$SANDBOX/origin.git"
+  git -C "$SANDBOX/repo" fetch -q origin
+  git -C "$SANDBOX/repo" branch -q -u origin/main
+  cd "$SANDBOX/repo"
+}
+
+@test "cloud: ohne Auftrag kommt eine Fehlermeldung" {
+  run cmd_cloud
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Auftrag fehlt"* ]]
+}
+
+@test "cloud: startet eine Claude-Cloud-Session mit Branch-, PR- und Attributionsregeln" {
+  cloud_repo
+  run cmd_cloud "fix the login test"
+  [ "$status" -eq 0 ]
+  grep -q "^claude --cloud fix the login test" "$CALLS"
+  grep -q "draft pull request" "$CALLS"
+  grep -q "No AI attribution" "$CALLS"
+  [[ "$output" == *"claude --teleport"* ]]
+}
+
+@test "cloud: warnt vor nicht gepushten Commits" {
+  cloud_repo
+  git commit -q --allow-empty -m "lokal"
+  run cmd_cloud "x"
+  [[ "$output" == *"1 Commit(s) noch nicht gepusht"* ]]
+}
+
+@test "cloud: warnt vor uncommitteten Änderungen" {
+  cloud_repo
+  echo x > neu.txt
+  run cmd_cloud "x"
+  [[ "$output" == *"uncommittete Änderungen"* ]]
+}
+
+@test "cloud: warnt, wenn der Branch nicht auf GitHub liegt" {
+  new_repo "$SANDBOX/repo"; cd "$SANDBOX/repo"
+  run cmd_cloud "x"
+  [[ "$output" == *"kein Gegenstück auf GitHub"* ]]
+}
+
+@test "cloud --codex: braucht AI_CODEX_ENV" {
+  cloud_repo
+  unset AI_CODEX_ENV
+  run cmd_cloud --codex "x"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"AI_CODEX_ENV fehlt"* ]]
+}
+
+@test "cloud --codex: ruft codex cloud exec mit der Umgebung auf" {
+  cloud_repo
+  export AI_CODEX_ENV=env_123
+  run cmd_cloud --codex "fix it"
+  [ "$status" -eq 0 ]
+  grep -q "^codex cloud exec --env env_123 fix it" "$CALLS"
+  [[ "$output" == *"codex apply"* ]]
+}
+
+@test "awake: außerhalb von WSL kommt eine klare Meldung" {
+  PATH="$STUBS:/usr/bin:/bin"
+  run cmd_awake
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"nur in WSL"* ]]
+}
+
+@test "awake: ruft PowerShell mit SetThreadExecutionState auf" {
+  make_stub powershell.exe
+  run cmd_awake
+  grep -q "SetThreadExecutionState" "$CALLS"
+}

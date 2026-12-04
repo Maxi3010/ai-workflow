@@ -19,6 +19,18 @@
 | `Shift+Tab` | Berechtigungsmodus wechseln (inkl. Plan-Modus) |
 | `Esc` | Laufenden Agenten unterbrechen |
 
+## Cloud (läuft weiter, wenn der Laptop schläft)
+
+| Befehl | Wirkung |
+|---|---|
+| `claude --cloud "…"` | Claude-Session in der Cloud starten (macht `ai cloud`) |
+| `claude -p "…" --cloud <id>` | einer laufenden Cloud-Session eine Nachricht nachschicken |
+| `claude --teleport` | Cloud-Session ins Terminal holen |
+| `/schedule` | wiederkehrende Aufgabe in der Cloud anlegen, z. B. nächtliches Review |
+| `codex cloud exec --env <ID> "…"` | Codex-Aufgabe in der Cloud (macht `ai cloud --codex`) |
+| `codex cloud list` | Codex-Cloud-Aufgaben anzeigen |
+| `codex apply <TASK_ID>` | Ergebnis einer Codex-Cloud-Aufgabe lokal übernehmen |
+
 ## Codex (ChatGPT Pro)
 
 | Befehl | Wirkung |

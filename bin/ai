@@ -4,12 +4,17 @@
 #
 #    ai [verz.] [-n N] [-c N]       Cockpit starten (N Claude-Worker, opt. N Codex-Worker)
 #    ai task "auftrag"              Hintergrund-Agent (Claude) losschicken
+#    ai cloud "auftrag"             Claude-Agent in der Cloud (läuft weiter, wenn der Laptop schläft)
+#    ai cloud --codex "auftrag"     dasselbe mit Codex (braucht AI_CODEX_ENV)
+#    ai awake                       Windows wach halten, solange lokale Agenten arbeiten
 #    ai review [branch] [basis]     Codex prüft einen Branch (Standard: aktueller)
 #    ai review --all [basis]        Codex prüft alle Agenten-Branches nacheinander
 #    ai list                        Agenten-Übersicht (Agent View)
 #    ai stop [verzeichnis]          Cockpit-Session beenden
 #    ai clean                       Verwaiste Worktrees aufräumen
 #    ai init                        Projekt vorbereiten (.worktreeinclude)
+#    ai doctor                      Prüfen, ob die Installation vollständig ist
+#    ai playground                  Übungsprojekt für den Praxistest anlegen
 #    ai help                        Diese Hilfe
 #
 #  Layout:
@@ -30,7 +35,7 @@ info() { printf '\033[36m›\033[0m %s\n' "$*"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' fehlt – bitte setup/02-wsl.sh ausführen."; }
 
-usage() { sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^#  \{0,1\}//; s/^#$//'; }
+usage() { sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^#  \{0,1\}//; s/^#$//'; }
 
 session_name() {
   # tmux-taugliche Kurzform des Projektordners
@@ -150,7 +155,9 @@ cmd_start() {
         # Eigener Worktree pro Agent -> keine Konflikte beim Editieren.
         # Schlägt fehl, solange dem Ordner noch nicht vertraut wurde:
         # dann im ORCHESTRATOR-Pane den Trust-Dialog bestätigen.
-        cmd="claude --worktree agent-$i || { echo; echo '→ Erst im ORCHESTRATOR dem Ordner vertrauen, dann hier: claude --worktree agent-$i'; }"
+        # Scheitert der Start (meist: Ordner noch nicht vertraut), wartet das Pane auf Enter
+        # und versucht es erneut – kein Abtippen nötig.
+        cmd="until claude --worktree agent-$i; do echo; echo '→ Erst im ORCHESTRATOR dem Ordner vertrauen, dann hier Enter drücken (Ctrl+C = abbrechen)'; read -r; done"
       else
         cmd="echo 'Kein git-Repo: Worker teilen sich den Ordner – Dateien sauber aufteilen!'; claude"
       fi
@@ -187,6 +194,58 @@ cmd_task() {
   [ $# -gt 0 ] || die 'Auftrag fehlt:  ai task "fix the failing login test"'
   need claude
   claude --bg "$*"
+}
+
+# --- ai cloud ----------------------------------------------------------
+# Startet einen Agenten auf den Servern von Anthropic (bzw. OpenAI). Er arbeitet weiter,
+# wenn der Laptop zugeklappt ist, und wird vom Handy oder claude.ai/code verfolgt.
+CLOUD_RULES="Work on a new branch, run the tests, commit and push the branch, then open a draft pull request. \
+No AI attribution in commits or PRs. Finish with a short report: what changed, branch, PR link, test result."
+
+cmd_cloud() {
+  local tool=claude
+  if [ "${1:-}" = "--codex" ]; then tool=codex; shift; fi
+  [ $# -gt 0 ] || die 'Auftrag fehlt:  ai cloud "fix the failing login test"'
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo – die Cloud braucht ein Repository."
+
+  # Die Cloud sieht nur, was auf GitHub liegt: vorher warnen, wenn lokal mehr da ist.
+  if [ -n "$(git status --porcelain)" ]; then
+    info "Achtung: uncommittete Änderungen – die Cloud sieht sie nicht."
+  fi
+  local ahead
+  ahead="$(git rev-list --count '@{upstream}..HEAD' 2>/dev/null || echo "?")"
+  if [ "$ahead" = "?" ]; then
+    info "Achtung: Branch hat kein Gegenstück auf GitHub – vorher: git push -u origin HEAD"
+  elif [ "$ahead" != "0" ]; then
+    info "Achtung: $ahead Commit(s) noch nicht gepusht – die Cloud startet ohne sie. Vorher: git push"
+  fi
+
+  if [ "$tool" = codex ]; then
+    need codex
+    [ -n "${AI_CODEX_ENV:-}" ] || die "AI_CODEX_ENV fehlt: Cloud-Umgebung auf chatgpt.com/codex anlegen und ihre ID in ~/.bashrc eintragen (export AI_CODEX_ENV=...)"
+    codex cloud exec --env "$AI_CODEX_ENV" "$* $CLOUD_RULES"
+    info "Läuft in der Codex-Cloud. Ergebnis holen: codex cloud list  →  codex apply <TASK_ID>"
+  else
+    need claude
+    claude --cloud "$* $CLOUD_RULES"
+    info "Läuft in der Claude-Cloud. Verfolgen: claude.ai/code oder Claude-App · zurückholen: claude --teleport"
+  fi
+}
+
+# --- ai awake ----------------------------------------------------------
+# Hält Windows wach (kein Standby), solange der Befehl läuft – ohne Energieeinstellungen
+# dauerhaft zu ändern. Nutzt SetThreadExecutionState über powershell.exe aus WSL.
+cmd_awake() {
+  command -v powershell.exe >/dev/null 2>&1 || die "powershell.exe nicht gefunden – 'ai awake' funktioniert nur in WSL unter Windows."
+  info "Windows bleibt wach, solange dieses Fenster offen ist (Ctrl+C beendet)."
+  info "Wichtig: Zuklappen löst trotzdem Standby aus, außer 'Beim Zuklappen: Nichts unternehmen' ist gesetzt (siehe README)."
+  powershell.exe -NoProfile -Command '
+    $sig = "[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);"
+    $k = Add-Type -MemberDefinition $sig -Name Power -Namespace Win32 -PassThru
+    # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    [void]$k::SetThreadExecutionState([uint32]"0x80000001")
+    while ($true) { Start-Sleep -Seconds 60 }
+  '
 }
 
 cmd_stop() {
@@ -265,14 +324,213 @@ cmd_init() {
   info "Tipp: Einmal 'claude' im Repo starten und dem Ordner vertrauen, dann 'ai'."
 }
 
+# --- ai doctor ---------------------------------------------------------
+# Prüft die echte Installation. Exit 0 = alles gut, 1 = mindestens ein Fehler.
+DOC_FAIL=0
+doc_ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+doc_warn() { printf '  \033[33m!\033[0m %s\n      → %s\n' "$1" "$2"; }
+doc_fail() { printf '  \033[31m✗\033[0m %s\n      → %s\n' "$1" "$2"; DOC_FAIL=$((DOC_FAIL + 1)); }
+
+doc_link() {
+  # $1 = Link im Home, $2 = erwartetes Ziel im Repo
+  if [ -L "$1" ] && [ "$(readlink -f "$1")" = "$(readlink -f "$2")" ]; then
+    doc_ok "${1/#$HOME/\~} → Repo"
+  else
+    doc_fail "${1/#$HOME/\~} zeigt nicht ins Repo" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen"
+  fi
+}
+
+cmd_doctor() {
+  DOC_FAIL=0
+  printf '\n\033[1mUmgebung\033[0m\n'
+  if grep -qi microsoft /proc/version 2>/dev/null; then doc_ok "WSL erkannt"
+  else doc_warn "Kein WSL erkannt" "unter Windows bitte in Ubuntu (WSL) arbeiten"; fi
+  case "$PWD" in
+    /mnt/*) doc_warn "Du bist in einem Windows-Ordner ($PWD)" "Repos für Agenten nach ~/projects klonen – das ist viel schneller" ;;
+  esac
+
+  printf '\n\033[1mProgramme\033[0m\n'
+  local tool
+  for tool in tmux git claude codex gh rg jq; do
+    if command -v "$tool" >/dev/null 2>&1; then doc_ok "$tool"
+    else doc_fail "$tool fehlt" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen"; fi
+  done
+  if command -v claude >/dev/null 2>&1; then
+    doc_ok "Claude Code $(claude --version 2>/dev/null | head -1)"
+  fi
+  if command -v gh >/dev/null 2>&1; then
+    if gh auth status >/dev/null 2>&1; then doc_ok "GitHub CLI angemeldet"
+    else doc_fail "GitHub CLI nicht angemeldet" "gh auth login"; fi
+  fi
+
+  printf '\n\033[1mKonfiguration\033[0m\n'
+  doc_link "$HOME/.tmux.conf"            "$REPO_DIR/config/tmux.conf"
+  doc_link "$HOME/.claude/settings.json" "$REPO_DIR/config/settings.json"
+  doc_link "$HOME/.claude/CLAUDE.md"     "$REPO_DIR/config/CLAUDE.md"
+  doc_link "$HOME/.codex/AGENTS.md"      "$REPO_DIR/config/CLAUDE.md"
+  local f
+  for f in "$REPO_DIR"/config/agents/*.md; do
+    doc_link "$HOME/.claude/agents/$(basename "$f")" "$f"
+  done
+  if [ "$(command -v ai 2>/dev/null | xargs -r readlink -f)" = "$(readlink -f "$REPO_DIR/bin/ai")" ]; then
+    doc_ok "ai im PATH → Repo"
+  else
+    doc_fail "ai ist nicht (oder nicht aus diesem Repo) im PATH" "exec bash, sonst Setup erneut ausführen"
+  fi
+  if command -v jq >/dev/null 2>&1; then
+    if jq -e '.attribution.commit == "" and .attribution.pr == ""' "$REPO_DIR/config/settings.json" >/dev/null 2>&1; then
+      doc_ok "Claude-Attribution in Commits/PRs abgeschaltet"
+    else
+      doc_fail "Claude-Attribution ist nicht abgeschaltet" "config/settings.json prüfen (attribution)"
+    fi
+  fi
+
+  printf '\n\033[1mSchreib-Skills\033[0m\n'
+  local s t
+  for s in humanizer stop-slop; do
+    for t in .claude .codex; do
+      if [ -f "$HOME/$t/skills/$s/SKILL.md" ]; then doc_ok "$s für ${t#.}"
+      else doc_fail "$s fehlt für ${t#.}" "Setup erneut ausführen (klont die Skills)"; fi
+    done
+  done
+
+  printf '\n\033[1mGit\033[0m\n'
+  [ "$(git config --global pull.rebase)" = "true" ] && doc_ok "pull.rebase" \
+    || doc_fail "pull.rebase ist nicht gesetzt" "git config --global pull.rebase true"
+  [ "$(git config --global fetch.prune)" = "true" ] && doc_ok "fetch.prune" \
+    || doc_fail "fetch.prune ist nicht gesetzt" "git config --global fetch.prune true"
+  if [ "$(git -C "$REPO_DIR" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then
+    doc_ok "Hook gegen KI-Wasserzeichen aktiv (ai-workflow)"
+  else
+    doc_fail "Hook gegen KI-Wasserzeichen nicht aktiv" "cd $REPO_DIR && make hooks"
+  fi
+  # Regel: immer auf dem neuesten Stand
+  if git -C "$REPO_DIR" remote get-url origin >/dev/null 2>&1 \
+     && timeout 15 git -C "$REPO_DIR" fetch -q origin 2>/dev/null; then
+    local behind
+    behind="$(git -C "$REPO_DIR" rev-list --count 'HEAD..@{upstream}' 2>/dev/null || echo 0)"
+    if [ "$behind" = "0" ]; then doc_ok "ai-workflow ist auf dem neuesten Stand"
+    else doc_fail "ai-workflow ist $behind Commit(s) hinter GitHub" "cd $REPO_DIR && git pull --rebase"; fi
+  else
+    doc_warn "Konnte GitHub nicht erreichen" "Stand von ai-workflow später prüfen"
+  fi
+
+  printf '\n'
+  if [ "$DOC_FAIL" -eq 0 ]; then
+    printf '\033[32mAlles eingerichtet.\033[0m Nächster Schritt: ai playground\n'
+  else
+    printf '\033[31m%s Problem(e) gefunden.\033[0m Hinweise oben abarbeiten, dann ai doctor erneut.\n' "$DOC_FAIL"
+    return 1
+  fi
+}
+
+# --- ai playground -----------------------------------------------------
+# Kleines Übungsprojekt (nur Python-Standardbibliothek) für den Praxistest:
+# zwei unabhängige Aufgaben für zwei Agenten und ein Fehler, den Codex finden soll.
+cmd_playground() {
+  local dir="${1:-$HOME/projects/ai-playground}"
+  [ ! -e "$dir" ] || die "$dir existiert schon. Anderen Pfad angeben: ai playground <pfad>"
+  mkdir -p "$dir/textstats" "$dir/tests"
+  : > "$dir/textstats/__init__.py"
+  : > "$dir/tests/__init__.py"
+
+  cat > "$dir/textstats/wordcount.py" <<'PY'
+def word_count(text: str) -> dict[str, int]:
+    """Count how often each word occurs. Case-insensitive, punctuation ignored."""
+    raise NotImplementedError
+PY
+  cat > "$dir/textstats/slugify.py" <<'PY'
+def slugify(title: str) -> str:
+    """Turn a title into a URL slug: lowercase, umlauts transliterated, words joined by '-'."""
+    raise NotImplementedError
+PY
+  cat > "$dir/textstats/stats.py" <<'PY'
+def average_word_length(words: list[str]) -> float:
+    total = sum(len(w) for w in words)
+    return total / len(words)
+
+
+def longest_word(words: list[str]) -> str:
+    return max(words, key=len)
+PY
+  cat > "$dir/tests/test_wordcount.py" <<'PY'
+import unittest
+
+from textstats.wordcount import word_count
+
+
+class WordCountTest(unittest.TestCase):
+    def test_counts_words(self):
+        self.assertEqual(word_count("a b a"), {"a": 2, "b": 1})
+
+    def test_ignores_case_and_punctuation(self):
+        self.assertEqual(word_count("Hallo, hallo! Welt."), {"hallo": 2, "welt": 1})
+
+    def test_empty_text(self):
+        self.assertEqual(word_count(""), {})
+PY
+  cat > "$dir/tests/test_slugify.py" <<'PY'
+import unittest
+
+from textstats.slugify import slugify
+
+
+class SlugifyTest(unittest.TestCase):
+    def test_simple(self):
+        self.assertEqual(slugify("Hello World"), "hello-world")
+
+    def test_umlauts(self):
+        self.assertEqual(slugify("Größe und Übermaß"), "groesse-und-uebermass")
+
+    def test_strips_special_characters(self):
+        self.assertEqual(slugify("  C++ & Python: 2026! "), "c-python-2026")
+PY
+  cat > "$dir/tests/test_stats.py" <<'PY'
+import unittest
+
+from textstats.stats import average_word_length, longest_word
+
+
+class StatsTest(unittest.TestCase):
+    def test_average(self):
+        self.assertEqual(average_word_length(["ab", "abcd"]), 3.0)
+
+    def test_longest(self):
+        self.assertEqual(longest_word(["a", "abc", "ab"]), "abc")
+PY
+  cat > "$dir/README.md" <<'MD'
+# textstats
+
+Kleine Text-Statistik-Bibliothek. Übungsprojekt für den KI-Workflow.
+
+Tests: `python3 -m unittest`
+
+## Offene Aufgaben
+
+1. `word_count` in `textstats/wordcount.py` implementieren (Tests in `tests/test_wordcount.py`).
+2. `slugify` in `textstats/slugify.py` implementieren (Tests in `tests/test_slugify.py`).
+MD
+  printf '__pycache__/\n*.pyc\n' > "$dir/.gitignore"
+
+  git -C "$dir" init -q -b main
+  git -C "$dir" add -A
+  git -C "$dir" commit -q -m "Initial textstats project with two open tasks"
+  info "Übungsprojekt angelegt: $dir"
+  info "Weiter mit docs/praxistest.md – Start: cd $dir && claude (Ordner vertrauen, /exit) && ai"
+}
+
 main() {
   case "${1:-}" in
     task)        shift; cmd_task "$@" ;;
+    cloud)       shift; cmd_cloud "$@" ;;
+    awake)       shift; cmd_awake ;;
     review)      shift; cmd_review "$@" ;;
     init)        shift; cmd_init ;;
     list|agents) shift; need claude; exec claude agents "$@" ;;
     stop)        shift; cmd_stop "$@" ;;
     clean)       shift; cmd_clean ;;
+    doctor)      shift; cmd_doctor ;;
+    playground)  shift; cmd_playground "$@" ;;
     help|-h|--help) usage ;;
     *)           cmd_start "$@" ;;
   esac
