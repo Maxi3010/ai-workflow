@@ -76,7 +76,7 @@ teardown() { sandbox_teardown; }
 
 @test "setup: installiert Claude Code und Codex, wenn sie fehlen" {
   remove_stub claude; remove_stub codex
-  PATH="$STUBS:/usr/local/bin:/usr/bin:/bin"
+  PATH="$STUBS:/usr/bin:/bin"
   bash "$SETUP" >/dev/null
   grep -q "curl -fsSL https://claude.ai/install.sh" "$CALLS"
   grep -q "curl -fsSL https://chatgpt.com/codex/install.sh" "$CALLS"
@@ -123,7 +123,8 @@ teardown() { sandbox_teardown; }
 
 @test "Regression: fehlgeschlagene Installation wird nicht als OK gemeldet" {
   remove_stub codex
-  PATH="$STUBS:/usr/local/bin:/usr/bin:/bin"
+  export NPM_STUB_EXIT=1
+  PATH="$STUBS:/usr/bin:/bin"
   export CURL_STUB_EXIT=22
   run bash "$SETUP"
   [ "$status" -eq 0 ]
@@ -134,7 +135,7 @@ teardown() { sandbox_teardown; }
 
 @test "setup: Codex über npm, wenn der Installer nicht erreichbar ist" {
   remove_stub codex
-  PATH="$STUBS:/usr/local/bin:/usr/bin:/bin"
+  PATH="$STUBS:/usr/bin:/bin"
   export CURL_STUB_EXIT=22
   # npm-Attrappe, die codex "installiert"
   printf '#!/usr/bin/env bash\necho "npm $*" >> "%s"\nprintf "#!/bin/sh\\nexit 0\\n" > "%s/codex"; chmod +x "%s/codex"\n' "$CALLS" "$STUBS" "$STUBS" > "$STUBS/npm"

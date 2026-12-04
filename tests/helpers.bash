@@ -27,7 +27,8 @@ sandbox_setup() {
 
   # Logging-Stub: protokolliert "<name> <args>", Exit-Code über <NAME>_STUB_EXIT
   local name
-  for name in claude codex gh apt-get curl; do
+  # npm ist immer eine Attrappe: ein echtes npm würde in Tests wirklich installieren
+  for name in claude codex gh apt-get curl npm; do
     make_stub "$name"
   done
   # sudo führt den Befehl einfach aus (der dann selbst ein Stub ist)
