@@ -140,8 +140,73 @@ teardown() { sandbox_teardown; }
   # npm-Attrappe, die codex "installiert"
   printf '#!/usr/bin/env bash\necho "npm $*" >> "%s"\nprintf "#!/bin/sh\\nexit 0\\n" > "%s/codex"; chmod +x "%s/codex"\n' "$CALLS" "$STUBS" "$STUBS" > "$STUBS/npm"
   chmod +x "$STUBS/npm"
+  make_stub node   # Linux-node vorhanden
   run bash "$SETUP"
   grep -q "npm install -g @openai/codex" "$CALLS"
   [[ "$output" == *"versuche npm"* ]]
   [[ "$output" == *"Codex installiert"* ]]
+}
+
+# --- Situation auf Maximilians Rechner (04.12.2026): zsh, npm aus Windows --
+
+@test "Regression: zsh als Shell – PATH landet in .zshrc und .bashrc" {
+  export SHELL=/usr/bin/zsh
+  run bash "$SETUP"
+  [ "$status" -eq 0 ]
+  grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.zshrc"
+  grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc"
+  [[ "$output" == *"exec zsh"* ]]
+}
+
+@test "Regression: PATH wird geschrieben, auch wenn ~/.local/bin schon im PATH steht" {
+  export PATH="$HOME/.local/bin:$PATH"
+  bash "$SETUP" >/dev/null
+  grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc"
+}
+
+@test "setup: bestehende .zshrc wird ergänzt, nicht überschrieben, und nur einmal" {
+  echo 'eval "$(starship init zsh)"' > "$HOME/.zshrc"
+  bash "$SETUP" >/dev/null
+  bash "$SETUP" >/dev/null
+  grep -qF 'starship init zsh' "$HOME/.zshrc"
+  [ "$(grep -cxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.zshrc")" -eq 1 ]
+}
+
+@test "Regression: bash-Nutzer bekommen keine .zshrc angelegt" {
+  export SHELL=/bin/bash
+  bash "$SETUP" >/dev/null
+  [ ! -e "$HOME/.zshrc" ]
+}
+
+@test "Regression: npm aus Windows (/mnt/c) wird nie benutzt" {
+  remove_stub codex; remove_stub npm
+  export CURL_STUB_EXIT=22
+  # Windows-npm nachstellen: liegt unter /mnt/..., kein Linux-node vorhanden
+  local winbin="$SANDBOX/mnt/c/Program Files/nodejs"
+  mkdir -p "$winbin"
+  printf '#!/usr/bin/env bash\necho "WINDOWS-npm $*" >> "%s"\n' "$CALLS" > "$winbin/npm"
+  chmod +x "$winbin/npm"
+  # have() erkennt Windows-Pfade an /mnt/ – Sandbox-Pfad deshalb über einen Link unter /mnt
+  [ -w /mnt ] || skip "/mnt nicht beschreibbar"
+  ln -sfn "$SANDBOX/mnt/c" /mnt/ai-test-c
+  PATH="$STUBS:/usr/bin:/bin:/mnt/ai-test-c/Program Files/nodejs"
+  run bash "$SETUP"
+  rm -f /mnt/ai-test-c
+  if grep -q "WINDOWS-npm" "$CALLS"; then echo "Windows-npm wurde aufgerufen"; return 1; fi
+  [[ "$output" == *"npm aus Windows"* ]]
+  [[ "$output" == *"Codex konnte nicht installiert werden"* ]]
+}
+
+@test "Regression: claude/codex aus Windows zählen nicht als installiert" {
+  remove_stub claude
+  [ -w /mnt ] || skip "/mnt nicht beschreibbar"
+  mkdir -p "$SANDBOX/winbin"
+  printf '#!/bin/sh\necho "WINDOWS-claude $*" >> "%s"\n' "$CALLS" > "$SANDBOX/winbin/claude"
+  chmod +x "$SANDBOX/winbin/claude"
+  ln -sfn "$SANDBOX/winbin" /mnt/ai-test-win
+  PATH="$STUBS:/usr/bin:/bin:/mnt/ai-test-win"
+  run bash "$SETUP"
+  rm -f /mnt/ai-test-win
+  grep -q "curl -fsSL https://claude.ai/install.sh" "$CALLS"
+  [[ "$output" != *"Claude Code ist bereits installiert"* ]]
 }
