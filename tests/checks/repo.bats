@@ -101,7 +101,7 @@ load ../helpers
 
 @test "README dokumentiert jeden ai-Unterbefehl" {
   local cmd
-  for cmd in task review list stop clean init help; do
+  for cmd in task cloud awake review list stop clean init doctor playground help; do
     grep -q "^    $cmd)\|^    $cmd|" "$REPO_ROOT/bin/ai" || continue
     grep -q "ai $cmd" "$REPO_ROOT/README.md" || { echo "README erwähnt 'ai $cmd' nicht"; return 1; }
   done
@@ -158,4 +158,21 @@ load ../helpers
 @test "Setup installiert beide Schreib-Skills" {
   grep -q "install_skill blader/humanizer humanizer" "$REPO_ROOT/setup/02-wsl.sh"
   grep -q "install_skill hardikpandya/stop-slop stop-slop" "$REPO_ROOT/setup/02-wsl.sh"
+}
+
+# --- Weiterarbeiten im Standby -----------------------------------------
+
+@test "Regel: CLAUDE.md schickt lange Aufgaben in die Cloud, wenn ich weg bin" {
+  grep -q "Wenn ich weg bin" "$REPO_ROOT/config/CLAUDE.md"
+  grep -q 'ai cloud' "$REPO_ROOT/config/CLAUDE.md"
+}
+
+@test "Regel: 'ai cloud' ist ohne Rückfrage erlaubt" {
+  jq -r '.permissions.allow[]' "$REPO_ROOT/config/settings.json" | grep -qx 'Bash(ai cloud \*)'
+}
+
+@test "Windows-Setup fragt vor dem Ändern der Zuklapp-Einstellung (nur Netzbetrieb)" {
+  grep -q 'Read-Host' "$REPO_ROOT/setup/01-windows.ps1"
+  grep -q 'setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0' "$REPO_ROOT/setup/01-windows.ps1"
+  ! grep -q 'setdcvalueindex' "$REPO_ROOT/setup/01-windows.ps1"
 }

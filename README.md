@@ -191,6 +191,25 @@ Was kann ich mergen?
 
 Für schnelle Rückfragen zwischendurch nehme ich das Pane CODEX REVIEWER mit `/review`. Die Agenten committen auf ihre eigenen Branches und öffnen bei Bedarf Draft-PRs. Mergen tue nur ich. Aufräumen: `ai clean`.
 
+## Weiterarbeiten, wenn der Laptop schläft
+
+Lokale Agenten laufen in WSL auf meinem Laptop. Geht der in den Standby, frieren sie ein. Sie machen nach dem Aufwachen weiter, aber in der Zwischenzeit passiert nichts. Für Arbeit, die weiterlaufen soll, wenn ich weg bin, gibt es zwei Wege.
+
+Der erste ist die Cloud. `ai cloud "Auftrag"` startet einen Claude-Agenten auf den Servern von Anthropic, das geht auch mit Pro. Er klont das Repo von GitHub, arbeitet auf einem eigenen Branch, pusht und öffnet einen Draft-PR. Verfolgen kann ich ihn auf claude.ai/code oder in der Claude-App am Handy, und `claude --teleport` holt die Session zurück ins Terminal. Mit `ai cloud --codex "Auftrag"` läuft dasselbe bei OpenAI. Dafür lege ich einmal auf chatgpt.com/codex eine Cloud-Umgebung an und trage ihre ID als `AI_CODEX_ENV` in die `~/.bashrc` ein. Das Ergebnis hole ich mit `codex apply <TASK_ID>`.
+
+Die Cloud sieht nur, was auf GitHub liegt. `ai cloud` warnt deshalb, wenn es uncommittete Änderungen oder ungepushte Commits gibt. Cloud-Agenten verbrauchen dasselbe Kontingent wie lokale.
+
+Der zweite Weg ist, den Laptop wach zu halten. `ai awake` verhindert den Standby, solange der Befehl läuft, und ändert keine Einstellungen dauerhaft. Zuklappen schickt Windows trotzdem in den Standby. Wer am Netzteil zuklappen und weiterarbeiten will, stellt „Beim Zuklappen: Nichts unternehmen“ ein. Das Windows-Setup fragt danach und ändert die Einstellung nur für den Netzbetrieb.
+
+In den Regeln steht außerdem: Sage ich dem Orchestrator, dass ich weggehe, schickt er lange Aufgaben selbst per `ai cloud` los. Wenn ich zurück bin, lasse ich die Branches wie gewohnt mit `ai review` von Codex prüfen.
+
+| Lage | Was ich nehme |
+|---|---|
+| Laptop bleibt offen und am Strom | lokale Agenten, optional `ai awake` |
+| Laptop am Netzteil zugeklappt | lokale Agenten mit der Zuklapp-Einstellung |
+| Laptop im Rucksack oder aus | `ai cloud` |
+| jede Nacht dasselbe, zum Beispiel ein Review | `/schedule` in Claude Code, das läuft als geplante Aufgabe in der Cloud |
+
 ## Texte, die nicht nach KI klingen
 
 Was die Agenten für Menschen schreiben (README, PR-Beschreibungen, Commit-Texte, Mails), soll klingen, als hätte ich es geschrieben. Dafür installiert das Setup zwei Skills für Claude und Codex:
@@ -217,6 +236,8 @@ make test-checks        # Einzelprüfungen: Regeln, Konfiguration, Doku, Dateifo
 | Integration (`tests/integration/`) | das Zusammenspiel | Cockpit-Layout in tmux, Start der Worker, Verhalten ohne Ordner-Vertrauen, Setup mit Backups, zweiter Setup-Lauf, Skills |
 | Einzelprüfungen (`tests/checks/`) | feste Regeln und Konsistenz | keine Wasserzeichen in der Historie, neuester Stand, Codex-Review, englische Ordnernamen, README passt zum Code |
 
+Ob die echte Installation stimmt, prüft `ai doctor`: Programme, Logins, Links, Skills, Git-Einstellungen und ob ai-workflow auf dem neuesten Stand ist. Den ganzen Ablauf mit echten Agenten spiele ich mit `ai playground` und [docs/praxistest.md](docs/praxistest.md) durch.
+
 Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `claude`, `codex`, `apt-get`, `curl` und `sudo` sind Attrappen, die ihre Aufrufe nur protokollieren. Installiert wird nichts, Kontingent wird keins verbraucht.
 
 ### Regeln, die automatisch durchgesetzt werden
@@ -238,9 +259,13 @@ Für die Wasserzeichen reicht die Einstellung allein nicht, Claude hält sich la
 | `ai` | Cockpit im aktuellen Repo (2 Worker) |
 | `ai -n 3` / `ai -c 1` / `ai ~/projects/x` | mehr Claude-Worker / zusätzlich ein Codex-Worker / anderes Verzeichnis |
 | `ai task "…"` | Claude-Hintergrund-Agent losschicken |
+| `ai cloud "…"` / `ai cloud --codex "…"` | Agent in der Cloud, läuft weiter, wenn der Laptop schläft |
+| `ai awake` | Windows wach halten, solange lokale Agenten arbeiten |
 | `ai review [branch]` / `ai review --all` | Codex prüft einen oder alle Agenten-Branches, Ergebnis in `.git/ai-reviews/` |
 | `ai list` | Agent View im Vollbild |
 | `ai init` | Projekt vorbereiten (`.worktreeinclude`) |
+| `ai doctor` | prüfen, ob die Installation vollständig ist |
+| `ai playground` | Übungsprojekt für den Praxistest anlegen |
 | `ai stop` | Cockpit schließen, Hintergrund-Agenten laufen weiter |
 | `ai clean` | verwaiste Worktrees aufräumen |
 | `ai help` | alle Befehle anzeigen |
@@ -255,7 +280,7 @@ Für die Wasserzeichen reicht die Einstellung allein nicht, Claude hält sich la
 | `Shift+Tab` (in Claude) | Modus wechseln: Manual, Auto-Edit, Plan |
 | `Esc` (in Claude) | Agent unterbrechen und umlenken |
 
-Mehr in [docs/spickzettel.md](docs/spickzettel.md).
+Mehr in [docs/spickzettel.md](docs/spickzettel.md). Für den ersten echten Durchlauf gibt es [docs/praxistest.md](docs/praxistest.md).
 
 ## Was sich bewährt hat
 
@@ -278,7 +303,7 @@ Mehr in [docs/spickzettel.md](docs/spickzettel.md).
 | Aufgabe, bei der ich mitreden will | Worker-Pane |
 | Zweitmeinung vor dem Merge | `ai review` (Codex) und `code-reviewer` (Claude) |
 | Claude-Kontingent ist leer, die Arbeit muss weitergehen | Codex-Worker (`ai -c 1`) |
-| soll laufen, auch wenn der Laptop aus ist | geplante Aufgabe in der Cloud (claude.ai/code) |
+| soll laufen, auch wenn der Laptop schläft oder aus ist | `ai cloud`, bei Wiederholung `/schedule` |
 | in Skripten oder CI | `claude -p "…"` bzw. `codex exec "…"` |
 
 ### Kontingent

@@ -63,6 +63,18 @@ networkingMode=mirrored
     Ok ".wslconfig angelegt (8 GB RAM, 4 Kerne, mirrored networking)"
 }
 
+# --- 5. Zuklappen am Netzteil: weiterarbeiten statt Standby (optional) ---
+# Nur im Netzbetrieb (AC). Im Akkubetrieb bleibt Zuklappen = Standby.
+Step "Zuklappen am Netzteil"
+$answer = Read-Host "    Sollen lokale Agenten weiterlaufen, wenn du den Laptop am Netzteil zuklappst? (j/n)"
+if ($answer -match '^(j|y)') {
+    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0
+    powercfg /setactive SCHEME_CURRENT
+    Ok "Zuklappen am Netzteil: nichts unternehmen (rückgängig in den Energieoptionen)"
+} else {
+    Ok "Unverändert. Für Arbeit im Standby: ai cloud"
+}
+
 Write-Host ""
 Write-Host "Fertig mit Schritt 1." -ForegroundColor Green
 Write-Host "  1) Rechner neu starten (falls WSL frisch installiert wurde)"

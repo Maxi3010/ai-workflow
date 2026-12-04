@@ -48,21 +48,42 @@ if ! command -v gh >/dev/null 2>&1; then
 fi
 ok "Pakete installiert: $(tmux -V), $(git --version | cut -d' ' -f3)"
 
+# Installer landen in ~/.local/bin – schon jetzt in den PATH, damit die Prüfung danach greift
+export PATH="$HOME/.local/bin:$PATH"
+FAILED=()
+
 # --- 2. Claude Code ---------------------------------------------------
 step "Claude Code"
 if command -v claude >/dev/null 2>&1; then
   ok "Claude Code ist bereits installiert: $(claude --version 2>/dev/null || echo '?')"
 else
-  curl -fsSL https://claude.ai/install.sh | bash
-  ok "Claude Code installiert"
+  curl -fsSL https://claude.ai/install.sh | bash || true
+  # Erfolg erst melden, wenn das Programm wirklich da ist
+  if command -v claude >/dev/null 2>&1; then
+    ok "Claude Code installiert"
+  else
+    warn "Claude Code konnte nicht installiert werden – siehe https://code.claude.com/docs/en/quickstart"
+    FAILED+=("Claude Code")
+  fi
 fi
+
 # --- 2b. OpenAI Codex CLI (ChatGPT Pro) ------------------------------
 step "Codex CLI"
 if command -v codex >/dev/null 2>&1; then
   ok "Codex ist bereits installiert"
 else
-  curl -fsSL https://chatgpt.com/codex/install.sh | sh || warn "Codex-Installation fehlgeschlagen – später: npm install -g @openai/codex"
-  ok "Codex installiert (Login beim ersten Start: 'Sign in with ChatGPT')"
+  curl -fsSL https://chatgpt.com/codex/install.sh | sh || true
+  # Plan B: npm, falls der Installer nicht erreichbar war
+  if ! command -v codex >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    warn "Codex-Installer fehlgeschlagen – versuche npm"
+    npm install -g @openai/codex >/dev/null 2>&1 || true
+  fi
+  if command -v codex >/dev/null 2>&1; then
+    ok "Codex installiert (Login beim ersten Start: 'Sign in with ChatGPT')"
+  else
+    warn "Codex konnte nicht installiert werden – später: npm install -g @openai/codex"
+    FAILED+=("Codex")
+  fi
 fi
 
 case ":$PATH:" in
@@ -150,7 +171,12 @@ if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; the
 fi
 
 # --- 6. Abschluss -----------------------------------------------------
-step "Fertig"
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  step "Fertig, aber mit Problemen"
+  warn "Nicht installiert: ${FAILED[*]} – Skript nach der Behebung einfach erneut starten."
+else
+  step "Fertig"
+fi
 cat <<EOF
 
   Nächste Schritte (einmalig):
@@ -159,6 +185,7 @@ cat <<EOF
     3) claude                    # einmal starten -> im Browser einloggen
                                  # (Pro-Abo), dann /exit
     4) codex                     # "Sign in with ChatGPT" (Pro), dann /quit
+    5) ai doctor                 # prüft, ob alles richtig eingerichtet ist
 
   Danach täglich:
     cd ~/projects/<repo>

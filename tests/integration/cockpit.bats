@@ -86,6 +86,23 @@ teardown() { sandbox_teardown; }
   [[ "$out" == *"Erst im ORCHESTRATOR dem Ordner vertrauen"* ]]
 }
 
+@test "Cockpit: nach dem Vertrauen startet der Worker per Enter neu" {
+  export CLAUDE_STUB_EXIT=1
+  "$AI" "$SANDBOX/shop" -n 1
+  local pane i
+  pane="$(tmux list-panes -s -t ai-shop -F '#{pane_id} #{pane_title}' | awk '/AGENT 1/{print $1}')"
+  wait_for_call "^claude --worktree agent-1"
+  [ "$(grep -c '^claude --worktree agent-1' "$CALLS")" -eq 1 ]
+  # "Vertrauen" simulieren: Attrappe erfolgreich machen, Enter drücken
+  printf '#!/usr/bin/env bash\necho "claude${*:+ $*}" >> "%s"\n' "$CALLS" > "$STUBS/claude"
+  tmux send-keys -t "$pane" Enter
+  for i in $(seq 1 30); do
+    [ "$(grep -c '^claude --worktree agent-1' "$CALLS")" -ge 2 ] && break
+    sleep 0.1
+  done
+  [ "$(grep -c '^claude --worktree agent-1' "$CALLS")" -ge 2 ]
+}
+
 @test "Cockpit: ohne codex läuft es weiter, nur ohne Reviewer-Pane" {
   remove_stub codex
   PATH="$STUBS:/usr/local/bin:/usr/bin:/bin"

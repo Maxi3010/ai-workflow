@@ -17,6 +17,14 @@
   Codex ist der unabhängige Reviewer. Höchstens 2 Claude-Agenten gleichzeitig,
   für Routinearbeit Sonnet statt Opus.
 
+## Wenn ich weg bin
+- Sagt Maximilian, dass er weggeht, den Laptop zuklappt oder etwas über Nacht laufen soll:
+  lange Aufgaben mit `ai cloud "<auftrag>"` in die Cloud schicken statt lokal. Lokale Agenten
+  frieren im Standby ein, Cloud-Agenten arbeiten weiter.
+- Vorher pushen: Die Cloud sieht nur, was auf GitHub liegt.
+- Cloud-Agenten arbeiten auf eigenem Branch und öffnen einen Draft-PR. Wenn ich zurück bin,
+  holt `claude --teleport` die Session zurück und `ai review <branch>` lässt Codex prüfen.
+
 ## Codex als Reviewer (Vier-Augen-Prinzip mit einem zweiten Modell)
 - Gilt für Claude: Bevor du eine Aufgabe als fertig meldest, committe und lass Codex prüfen:
   `ai review` (aktueller Branch) bzw. `ai review <branch>`. Das Ergebnis steht danach auch in
