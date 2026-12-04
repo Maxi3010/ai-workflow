@@ -33,6 +33,31 @@ backup_and_link() {
   ok "$dst -> $src"
 }
 
+# Programm vorhanden – aber nur, wenn es ein Linux-Programm ist. In WSL hängt Windows seinen
+# PATH an (/mnt/c/...); ein npm oder claude von dort würde nach Windows installieren.
+have() {
+  local p
+  p="$(command -v "$1" 2>/dev/null)" || return 1
+  case "$p" in /mnt/*) return 1 ;; esac
+}
+
+# Zeile dauerhaft in die Startdatei(en) der Shell schreiben: bash und zsh.
+# Bestehende Dateien werden nur ergänzt, nie überschrieben.
+add_to_shell_rc() {
+  local line="$1" rc wrote=0
+  for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+    # .zshrc nur, wenn es sie gibt oder zsh die Login-Shell ist
+    if [ "$rc" = "$HOME/.zshrc" ] && [ ! -e "$rc" ] && [ "$(basename "${SHELL:-bash}")" != zsh ]; then
+      continue
+    fi
+    grep -qxF "$line" "$rc" 2>/dev/null && continue
+    printf '\n# ai-workflow\n%s\n' "$line" >> "$rc"
+    ok "$(basename "$rc") ergänzt: $line"
+    wrote=1
+  done
+  [ "$wrote" -eq 1 ] || ok "Shell-Startdateien sind schon eingerichtet"
+}
+
 if grep -qi microsoft /proc/version 2>/dev/null; then
   ok "WSL erkannt"
 else
@@ -43,23 +68,27 @@ fi
 step "Basis-Pakete (tmux, git, gh, ripgrep, fzf, jq, Test-Tools …)"
 sudo apt-get update -qq
 sudo apt-get install -y -qq tmux git curl ripgrep fzf jq unzip build-essential bats shellcheck >/dev/null
-if ! command -v gh >/dev/null 2>&1; then
+if ! have gh; then
   sudo apt-get install -y -qq gh >/dev/null 2>&1 || warn "gh (GitHub CLI) nicht über apt verfügbar – siehe https://cli.github.com"
 fi
 ok "Pakete installiert: $(tmux -V), $(git --version | cut -d' ' -f3)"
 
-# Installer landen in ~/.local/bin – schon jetzt in den PATH, damit die Prüfung danach greift
+# Installer landen in ~/.local/bin: für dieses Skript sofort in den PATH,
+# dauerhaft für bash und zsh über die Startdateien.
+step "PATH"
 export PATH="$HOME/.local/bin:$PATH"
+# shellcheck disable=SC2016  # $HOME/$PATH sollen erst in der Shell aufgelöst werden
+add_to_shell_rc 'export PATH="$HOME/.local/bin:$PATH"'
 FAILED=()
 
 # --- 2. Claude Code ---------------------------------------------------
 step "Claude Code"
-if command -v claude >/dev/null 2>&1; then
+if have claude; then
   ok "Claude Code ist bereits installiert: $(claude --version 2>/dev/null || echo '?')"
 else
   curl -fsSL https://claude.ai/install.sh | bash || true
   # Erfolg erst melden, wenn das Programm wirklich da ist
-  if command -v claude >/dev/null 2>&1; then
+  if have claude; then
     ok "Claude Code installiert"
   else
     warn "Claude Code konnte nicht installiert werden – siehe https://code.claude.com/docs/en/quickstart"
@@ -69,29 +98,26 @@ fi
 
 # --- 2b. OpenAI Codex CLI (ChatGPT Pro) ------------------------------
 step "Codex CLI"
-if command -v codex >/dev/null 2>&1; then
+if have codex; then
   ok "Codex ist bereits installiert"
 else
   curl -fsSL https://chatgpt.com/codex/install.sh | sh || true
-  # Plan B: npm, falls der Installer nicht erreichbar war
-  if ! command -v codex >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-    warn "Codex-Installer fehlgeschlagen – versuche npm"
-    npm install -g @openai/codex >/dev/null 2>&1 || true
+  # Plan B: npm – aber nur ein Linux-npm (mit node), nie das npm aus Windows
+  if ! have codex; then
+    if have npm && have node; then
+      warn "Codex-Installer fehlgeschlagen – versuche npm"
+      npm install -g @openai/codex >/dev/null 2>&1 || true
+    elif command -v npm >/dev/null 2>&1; then
+      warn "Nur das npm aus Windows gefunden ($(command -v npm)) – wird nicht benutzt"
+    fi
   fi
-  if command -v codex >/dev/null 2>&1; then
+  if have codex; then
     ok "Codex installiert (Login beim ersten Start: 'Sign in with ChatGPT')"
   else
-    warn "Codex konnte nicht installiert werden – später: npm install -g @openai/codex"
+    warn "Codex konnte nicht installiert werden – Installer prüfen: https://github.com/openai/codex"
     FAILED+=("Codex")
   fi
 fi
-
-case ":$PATH:" in
-  *":$HOME/.local/bin:"*) ;;
-  *) echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
-     export PATH="$HOME/.local/bin:$PATH"
-     ok "\$HOME/.local/bin zum PATH hinzugefügt" ;;
-esac
 
 # --- 3. Konfiguration verlinken --------------------------------------
 # Symlinks statt Kopien: Änderungen im Repo wirken sofort, und
@@ -177,10 +203,11 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
 else
   step "Fertig"
 fi
+SH="$(basename "${SHELL:-bash}")"
 cat <<EOF
 
   Nächste Schritte (einmalig):
-    1) exec bash                 # neue Shell, damit PATH stimmt
+    1) exec $SH                  # neue Shell, damit PATH stimmt
     2) gh auth login             # GitHub verbinden (HTTPS + Browser)
     3) claude                    # einmal starten -> im Browser einloggen
                                  # (Pro-Abo), dann /exit

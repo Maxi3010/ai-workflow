@@ -94,3 +94,16 @@ teardown() { sandbox_teardown; }
   [ "$status" -ne 0 ]
   [[ "$output" == *"existiert schon"* ]]
 }
+
+@test "doctor: meldet Programme aus Windows statt Linux" {
+  [ -w /mnt ] || skip "/mnt nicht beschreibbar"
+  rm "$STUBS/codex"
+  mkdir -p "$SANDBOX/winbin"
+  printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/winbin/codex"; chmod +x "$SANDBOX/winbin/codex"
+  ln -sfn "$SANDBOX/winbin" /mnt/ai-test-doc
+  PATH="$HOME/.local/bin:$STUBS:/usr/bin:/bin:/mnt/ai-test-doc"
+  run ai doctor
+  rm -f /mnt/ai-test-doc
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"codex kommt aus Windows"* ]]
+}

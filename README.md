@@ -61,7 +61,7 @@ Fenster 1 · lead                                        Fenster 2 · agents
 | AGENT 1–N | `claude --worktree agent-N` | Claude-Worker, jeder auf eigenem Branch |
 | CODEX REVIEWER | `codex` | Reviews per `/review` gegen einen Branch, einen Commit oder offene Änderungen |
 
-Standardmäßig sind es zwei Claude-Worker, das passt zu Claude Pro. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
+Standardmäßig sind es zwei Claude-Worker, das passt zu Claude Pro. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
 
 ## Setup
 
@@ -88,7 +88,7 @@ Ubuntu aus dem Startmenü öffnen, Benutzer anlegen, dann:
 ```bash
 git clone https://github.com/Maxi3010/ai-workflow.git ~/projects/ai-workflow
 bash ~/projects/ai-workflow/setup/02-wsl.sh
-exec bash
+exec $SHELL         # neue Shell (bash oder zsh), damit PATH stimmt
 gh auth login      # GitHub verbinden
 claude             # einmal einloggen, dann /exit
 codex              # "Sign in with ChatGPT", dann /quit
@@ -195,7 +195,7 @@ Für schnelle Rückfragen zwischendurch nehme ich das Pane CODEX REVIEWER mit `/
 
 Lokale Agenten laufen in WSL auf meinem Laptop. Geht der in den Standby, frieren sie ein. Sie machen nach dem Aufwachen weiter, aber in der Zwischenzeit passiert nichts. Für Arbeit, die weiterlaufen soll, wenn ich weg bin, gibt es zwei Wege.
 
-Der erste ist die Cloud. `ai cloud "Auftrag"` startet einen Claude-Agenten auf den Servern von Anthropic, das geht auch mit Pro. Er klont das Repo von GitHub, arbeitet auf einem eigenen Branch, pusht und öffnet einen Draft-PR. Verfolgen kann ich ihn auf claude.ai/code oder in der Claude-App am Handy, und `claude --teleport` holt die Session zurück ins Terminal. Mit `ai cloud --codex "Auftrag"` läuft dasselbe bei OpenAI. Dafür lege ich einmal auf chatgpt.com/codex eine Cloud-Umgebung an und trage ihre ID als `AI_CODEX_ENV` in die `~/.bashrc` ein. Das Ergebnis hole ich mit `codex apply <TASK_ID>`.
+Der erste ist die Cloud. `ai cloud "Auftrag"` startet einen Claude-Agenten auf den Servern von Anthropic, das geht auch mit Pro. Er klont das Repo von GitHub, arbeitet auf einem eigenen Branch, pusht und öffnet einen Draft-PR. Verfolgen kann ich ihn auf claude.ai/code oder in der Claude-App am Handy, und `claude --teleport` holt die Session zurück ins Terminal. Mit `ai cloud --codex "Auftrag"` läuft dasselbe bei OpenAI. Dafür lege ich einmal auf chatgpt.com/codex eine Cloud-Umgebung an und trage ihre ID als `AI_CODEX_ENV` in die `~/.bashrc` bzw. `~/.zshrc` ein. Das Ergebnis hole ich mit `codex apply <TASK_ID>`.
 
 Die Cloud sieht nur, was auf GitHub liegt. `ai cloud` warnt deshalb, wenn es uncommittete Änderungen oder ungepushte Commits gibt. Cloud-Agenten verbrauchen dasselbe Kontingent wie lokale.
 

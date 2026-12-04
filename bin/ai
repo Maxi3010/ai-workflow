@@ -222,7 +222,7 @@ cmd_cloud() {
 
   if [ "$tool" = codex ]; then
     need codex
-    [ -n "${AI_CODEX_ENV:-}" ] || die "AI_CODEX_ENV fehlt: Cloud-Umgebung auf chatgpt.com/codex anlegen und ihre ID in ~/.bashrc eintragen (export AI_CODEX_ENV=...)"
+    [ -n "${AI_CODEX_ENV:-}" ] || die "AI_CODEX_ENV fehlt: Cloud-Umgebung auf chatgpt.com/codex anlegen und ihre ID in ~/.bashrc bzw. ~/.zshrc eintragen (export AI_CODEX_ENV=...)"
     codex cloud exec --env "$AI_CODEX_ENV" "$* $CLOUD_RULES"
     info "Läuft in der Codex-Cloud. Ergebnis holen: codex cloud list  →  codex apply <TASK_ID>"
   else
@@ -352,8 +352,13 @@ cmd_doctor() {
   printf '\n\033[1mProgramme\033[0m\n'
   local tool
   for tool in tmux git claude codex gh rg jq; do
-    if command -v "$tool" >/dev/null 2>&1; then doc_ok "$tool"
-    else doc_fail "$tool fehlt" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen"; fi
+    local where
+    where="$(command -v "$tool" 2>/dev/null || true)"
+    case "$where" in
+      "") doc_fail "$tool fehlt" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen" ;;
+      /mnt/*) doc_fail "$tool kommt aus Windows ($where)" "Linux-Version installieren: bash $REPO_DIR/setup/02-wsl.sh" ;;
+      *) doc_ok "$tool" ;;
+    esac
   done
   if command -v claude >/dev/null 2>&1; then
     doc_ok "Claude Code $(claude --version 2>/dev/null | head -1)"
@@ -375,7 +380,7 @@ cmd_doctor() {
   if [ "$(command -v ai 2>/dev/null | xargs -r readlink -f)" = "$(readlink -f "$REPO_DIR/bin/ai")" ]; then
     doc_ok "ai im PATH → Repo"
   else
-    doc_fail "ai ist nicht (oder nicht aus diesem Repo) im PATH" "exec bash, sonst Setup erneut ausführen"
+    doc_fail "ai ist nicht (oder nicht aus diesem Repo) im PATH" "neue Shell öffnen (exec \$SHELL), sonst Setup erneut ausführen"
   fi
   if command -v jq >/dev/null 2>&1; then
     if jq -e '.attribution.commit == "" and .attribution.pr == ""' "$REPO_DIR/config/settings.json" >/dev/null 2>&1; then
