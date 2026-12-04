@@ -1,0 +1,53 @@
+# Spickzettel
+
+## Claude Code
+
+| Befehl / Taste | Wirkung |
+|---|---|
+| `claude` | Neue Session im aktuellen Ordner |
+| `claude -c` | Letzte Session fortsetzen |
+| `claude -r` | Session aus Liste wählen |
+| `claude --worktree <name>` | Session in eigenem git-Worktree (`.claude/worktrees/<name>`) |
+| `claude --bg "<auftrag>"` | Hintergrund-Agent starten |
+| `claude agents` | Agent View: alle Hintergrund-Agenten |
+| `claude attach <id>` / `claude logs <id>` / `claude stop <id>` | Agent übernehmen / Output / stoppen |
+| `/bg` oder `←` bei leerer Eingabe | Aktuelle Session in den Hintergrund schicken |
+| `/fork` | Kopie der Session als Hintergrund-Agent |
+| `/clear` | Neuer Kontext (alte Session per `/resume` erreichbar) |
+| `/agents` | Subagents ansehen / anlegen |
+| `/model` | Modell wechseln |
+| `Shift+Tab` | Berechtigungsmodus wechseln (inkl. Plan-Modus) |
+| `Esc` | Laufenden Agenten unterbrechen |
+
+## Agent View
+
+| Taste | Wirkung |
+|---|---|
+| Tippen + `Enter` | Neuen Hintergrund-Agenten starten |
+| `Space` | Reinschauen + antworten |
+| `Enter` / `→` | Session voll übernehmen, `←` zurück |
+| `Ctrl+T` | Anpinnen |
+| `Ctrl+R` | Umbenennen |
+| `Ctrl+X` (2×) | Stoppen / löschen |
+| `@code-reviewer …` | Agent mit einem bestimmten Subagent starten |
+| `?` | Alle Tasten |
+
+## Git-Worktrees
+
+```bash
+git worktree list                                # alle Worktrees
+git log --oneline main..worktree-agent-1         # was hat Agent 1 gemacht?
+git diff main...worktree-agent-1                 # sein Diff
+git merge --no-ff worktree-agent-1               # übernehmen (nach Review!)
+git worktree remove .claude/worktrees/agent-1    # aufräumen
+```
+
+## Gute Auftrags-Vorlage
+
+```text
+Ziel: <was soll am Ende funktionieren>
+Kontext: <relevante Dateien, Entscheidungen, Links>
+Grenzen: nur <Dateien/Module> ändern, keine neuen Abhängigkeiten
+Fertig, wenn: <Test/Befehl> grün ist und <Kriterium>
+Am Ende: kurzer Bericht + Branch-Name
+```

@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# =====================================================================
+#  ai – mein KI-Cockpit in tmux
+#
+#    ai [verzeichnis] [-n ANZAHL]   Cockpit starten bzw. wieder anhängen
+#    ai task "auftrag"              Hintergrund-Agent losschicken
+#    ai list                        Agenten-Übersicht (Agent View)
+#    ai stop [verzeichnis]          Cockpit-Session beenden
+#    ai clean                       Verwaiste Worktrees aufräumen
+#    ai help                        Diese Hilfe
+#
+#  Layout:
+#    Fenster 1 "lead"   | Orchestrator (claude)    | Agent View       |
+#                       |                          |------------------|
+#                       |                          | Shell / git      |
+#    Fenster 2 "agents" | N Worker, jeder in eigenem git-Worktree     |
+# =====================================================================
+set -euo pipefail
+
+DEFAULT_AGENTS="${AI_AGENTS:-3}"   # Pro-Abo: 3 ist ein guter Startwert
+
+die()  { printf '\033[31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
+info() { printf '\033[36m›\033[0m %s\n' "$*"; }
+
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' fehlt – bitte setup/02-wsl.sh ausführen."; }
+
+usage() { sed -n '3,17p' "$0" | sed 's/^#  \{0,1\}//'; }
+
+session_name() {
+  # tmux-taugliche Kurzform des Projektordners
+  local base; base="$(basename "$1")"
+  printf 'ai-%s' "${base//[^a-zA-Z0-9_-]/-}"
+}
+
+ensure_worktree_ignored() {
+  # Worktrees liegen unter .claude/worktrees/ – lokal ignorieren,
+  # ohne die .gitignore des Projekts anzufassen.
+  local dir="$1" exclude
+  exclude="$(git -C "$dir" rev-parse --git-path info/exclude)"
+  case "$exclude" in /*) ;; *) exclude="$dir/$exclude" ;; esac
+  mkdir -p "$(dirname "$exclude")"
+  grep -qxF '.claude/worktrees/' "$exclude" 2>/dev/null || echo '.claude/worktrees/' >> "$exclude"
+}
+
+cmd_start() {
+  local dir="$PWD" n="$DEFAULT_AGENTS"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -n|--agents) n="${2:?Zahl fehlt}"; shift 2 ;;
+      -h|--help)   usage; exit 0 ;;
+      *)           dir="$1"; shift ;;
+    esac
+  done
+  [ -d "$dir" ] || die "Verzeichnis '$dir' gibt es nicht."
+  dir="$(cd "$dir" && pwd)"
+  [[ "$n" =~ ^[0-9]+$ ]] || die "-n erwartet eine Zahl."
+  [ "$n" -le 10 ] || die "Mehr als 10 Agenten sind auch mit Max-Abo selten sinnvoll."
+
+  need tmux; need claude
+  local s; s="$(session_name "$dir")"
+
+  if tmux has-session -t "$s" 2>/dev/null; then
+    info "Cockpit '$s' läuft schon – hänge an."
+    attach_session "$s"; return
+  fi
+
+  local is_git=0
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    is_git=1
+    dir="$(git -C "$dir" rev-parse --show-toplevel)"
+    ensure_worktree_ignored "$dir"
+  fi
+
+  info "Starte Cockpit '$s' in $dir mit $n Worker(n)"
+
+  # Panes werden über ihre IDs (%N) angesprochen – unabhängig davon,
+  # ob base-index 0 oder 1 ist.
+  local lead view shell
+  # --- Fenster 1: lead ----------------------------------------------
+  lead="$(tmux new-session -d -P -F '#{pane_id}' -s "$s" -n lead -c "$dir" -x 240 -y 60)"
+  tmux select-pane -t "$lead" -T "ORCHESTRATOR"
+  tmux send-keys   -t "$lead" "claude" Enter
+
+  view="$(tmux split-window -h -P -F '#{pane_id}' -t "$lead" -c "$dir" -l 40%)"
+  tmux select-pane -t "$view" -T "AGENT VIEW"
+  tmux send-keys   -t "$view" "claude agents --cwd '$dir'" Enter
+
+  shell="$(tmux split-window -v -P -F '#{pane_id}' -t "$view" -c "$dir" -l 35%)"
+  tmux select-pane -t "$shell" -T "SHELL"
+  if [ "$is_git" -eq 1 ]; then
+    tmux send-keys -t "$shell" "git status -sb && git worktree list" Enter
+  fi
+
+  # --- Fenster 2: agents --------------------------------------------
+  if [ "$n" -gt 0 ]; then
+    local i pane cmd
+    for ((i = 1; i <= n; i++)); do
+      if [ "$i" -eq 1 ]; then
+        pane="$(tmux new-window -P -F '#{pane_id}' -t "$s" -n agents -c "$dir")"
+      else
+        pane="$(tmux split-window -P -F '#{pane_id}' -t "$s:agents" -c "$dir")"
+        tmux select-layout -t "$s:agents" tiled >/dev/null
+      fi
+      if [ "$is_git" -eq 1 ]; then
+        # Eigener Worktree pro Agent -> keine Konflikte beim Editieren.
+        # Schlägt fehl, solange dem Ordner noch nicht vertraut wurde:
+        # dann im ORCHESTRATOR-Pane den Trust-Dialog bestätigen.
+        cmd="claude --worktree agent-$i || { echo; echo '→ Erst im ORCHESTRATOR dem Ordner vertrauen, dann hier: claude --worktree agent-$i'; }"
+      else
+        cmd="echo 'Kein git-Repo: Worker teilen sich den Ordner – Dateien sauber aufteilen!'; claude"
+      fi
+      tmux select-pane -t "$pane" -T "AGENT $i"
+      tmux send-keys   -t "$pane" "$cmd" Enter
+    done
+    tmux select-layout -t "$s:agents" tiled >/dev/null
+  fi
+
+  tmux select-window -t "$s:lead"
+  tmux select-pane   -t "$lead"
+  attach_session "$s"
+}
+
+attach_session() {
+  if [ -n "${TMUX:-}" ]; then tmux switch-client -t "$1"; else tmux attach -t "$1"; fi
+}
+
+cmd_task() {
+  [ $# -gt 0 ] || die 'Auftrag fehlt:  ai task "fix the failing login test"'
+  need claude
+  claude --bg "$*"
+}
+
+cmd_stop() {
+  local dir="${1:-$PWD}" s
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    dir="$(git -C "$dir" rev-parse --show-toplevel)"
+  fi
+  s="$(session_name "$dir")"
+  tmux kill-session -t "$s" 2>/dev/null && info "Cockpit '$s' beendet." || info "Kein Cockpit '$s' aktiv."
+  info "Hintergrund-Agenten laufen weiter – Übersicht mit: ai list"
+}
+
+cmd_clean() {
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
+  git worktree prune -v
+  info "Verbleibende Worktrees:"
+  git worktree list
+  info "Einzelnen entfernen: git worktree remove .claude/worktrees/<name>"
+}
+
+case "${1:-}" in
+  task)        shift; cmd_task "$@" ;;
+  list|agents) shift; need claude; exec claude agents "$@" ;;
+  stop)        shift; cmd_stop "$@" ;;
+  clean)       shift; cmd_clean ;;
+  help|-h|--help) usage ;;
+  *)           cmd_start "$@" ;;
+esac
