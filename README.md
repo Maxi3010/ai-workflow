@@ -247,8 +247,11 @@ Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `
 | Keine KI-Wasserzeichen in Commits (`Co-Authored-By: Claude`, `Claude-Session`, „Generated with …“) | `attribution` in `settings.json`, Regel in `CLAUDE.md`, commit-msg-Hook in `.githooks/`, Test über die ganze Historie |
 | Immer auf dem neuesten Stand arbeiten | Regel in `CLAUDE.md`, `pull.rebase` und `fetch.prune` im Setup, Test |
 | Codex prüft, bevor etwas fertig ist | Regel in `CLAUDE.md`, `ai review` ist ohne Rückfrage erlaubt, Test |
+| Nichts löschen ohne meine Erlaubnis | `permissions.ask` in `settings.json` für rm, git clean, reset --hard, Branch-Löschen, Rebase und Ähnliches; Regel in `CLAUDE.md`; Test, dass keine allow-Regel das aushebelt und kein Agent ohne Rückfragen startet |
 | Texte klingen menschlich | humanizer und stop-slop, Schreibregeln in `CLAUDE.md`, Test |
 | Englische Ordnernamen (`projects`) | Test über Doku und Skripte |
+
+Die Löschregel hat eine Grenze: Claude Code prüft den Befehlstext. Löscht ein Agent über einen Umweg, etwa ein Python-Skript, greift die Rückfrage nicht. Dafür steht die Regel zusätzlich in `CLAUDE.md`, und die Agenten arbeiten in eigenen Worktrees, sodass dein Hauptordner unberührt bleibt.
 
 Für die Wasserzeichen reicht die Einstellung allein nicht, Claude hält sich laut einigen Berichten nicht immer daran. Der Hook lehnt solche Commits deshalb einfach ab. Nach `setup/02-wsl.sh` ist er aktiv, sonst mit `make hooks`.
 

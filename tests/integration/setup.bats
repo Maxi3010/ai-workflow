@@ -70,8 +70,8 @@ teardown() { sandbox_teardown; }
 
 @test "setup: installiert nichts neu, wenn claude und codex schon da sind" {
   bash "$SETUP" >/dev/null
-  ! grep -q "claude.ai/install.sh" "$CALLS"
-  ! grep -q "chatgpt.com/codex/install.sh" "$CALLS"
+  if grep -q "claude.ai/install.sh" "$CALLS"; then return 1; fi
+  if grep -q "chatgpt.com/codex/install.sh" "$CALLS"; then return 1; fi
 }
 
 @test "setup: installiert Claude Code und Codex, wenn sie fehlen" {

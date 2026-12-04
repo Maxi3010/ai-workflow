@@ -40,7 +40,7 @@ teardown() { sandbox_teardown; }
 
 @test "Cockpit: -n 0 erzeugt kein agents-Fenster" {
   "$AI" "$SANDBOX/shop" -n 0
-  ! tmux list-windows -t ai-shop -F '#W' | grep -qx agents
+  if tmux list-windows -t ai-shop -F '#W' | grep -qx agents; then return 1; fi
 }
 
 @test "Cockpit: -c 1 legt Codex-Worker im eigenen Worktree an" {
@@ -109,14 +109,14 @@ teardown() { sandbox_teardown; }
   run "$AI" "$SANDBOX/shop"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ohne Reviewer-Pane"* ]]
-  ! pane_titles ai-shop | grep -q "CODEX REVIEWER"
+  if pane_titles ai-shop | grep -q "CODEX REVIEWER"; then return 1; fi
 }
 
 @test "Cockpit: Ordner ohne git startet ohne Worktrees" {
   mkdir -p "$SANDBOX/notes"
   "$AI" "$SANDBOX/notes" -n 1
   tmux has-session -t ai-notes
-  ! grep -q -- "--worktree" "$CALLS"
+  if grep -q -- "--worktree" "$CALLS"; then return 1; fi
 }
 
 @test "stop: beendet das Cockpit" {
@@ -124,7 +124,7 @@ teardown() { sandbox_teardown; }
   cd "$SANDBOX/shop"
   run "$AI" stop
   [ "$status" -eq 0 ]
-  ! tmux has-session -t ai-shop 2>/dev/null
+  if tmux has-session -t ai-shop 2>/dev/null; then return 1; fi
 }
 
 @test "Ende-zu-Ende: Agent arbeitet im Branch, review --all prüft ihn, clean räumt auf" {
@@ -143,5 +143,5 @@ teardown() { sandbox_teardown; }
   cd "$SANDBOX/shop/src"
   run "$AI" stop
   [[ "$output" == *"beendet"* ]]
-  ! tmux has-session -t ai-shop 2>/dev/null
+  if tmux has-session -t ai-shop 2>/dev/null; then return 1; fi
 }
