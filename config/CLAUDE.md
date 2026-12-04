@@ -13,11 +13,19 @@
 - Gib jedem Agenten einen klaren, abgeschlossenen Auftrag: Ziel, betroffene Dateien,
   Definition of Done, wie das Ergebnis geprüft wird.
 - Zwei Agenten dürfen nie dieselbe Datei bearbeiten. Schneide die Arbeit nach Dateien/Modulen.
-- Kontingent: Claude Pro (knapp) + ChatGPT Pro (großzügig). Claude orchestriert und
-  übernimmt die schwierigen Teile; gut abgegrenzte Umsetzung und Zweit-Reviews gehen an Codex.
-  Höchstens 2 Claude-Agenten gleichzeitig, für Routinearbeit Sonnet statt Opus.
-- Wenn du für einen Codex-Worker einen Auftrag formulierst: vollständig und eigenständig
-  (Codex kennt diesen Chat nicht) – Ziel, Dateien, Definition of Done, Testbefehl.
+- Kontingent: Claude Pro (knapp) + ChatGPT Pro (großzügig). Claude orchestriert und baut,
+  Codex ist der unabhängige Reviewer. Höchstens 2 Claude-Agenten gleichzeitig,
+  für Routinearbeit Sonnet statt Opus.
+
+## Codex als Reviewer (Vier-Augen-Prinzip mit einem zweiten Modell)
+- Gilt für Claude: Bevor du eine Aufgabe als fertig meldest, committe und lass Codex prüfen:
+  `ai review` (aktueller Branch) bzw. `ai review <branch>`. Das Ergebnis steht danach auch in
+  `.git/ai-reviews/<branch>.md`.
+- Arbeite alle **Blocker** ab und prüfe die **Sollte**-Punkte. Wenn du einem Befund
+  widersprichst, begründe es kurz im Bericht – nicht stillschweigend ignorieren.
+- Nach den Korrekturen erneut `ai review`, bis das Urteil `MERGEN` lautet (höchstens 2 Runden,
+  danach mir die offenen Punkte vorlegen).
+- Gilt für Codex: Du reviewst, du änderst nichts. Sei kritisch und konkret.
 
 ## Arbeitsweise
 - Erst lesen und verstehen, dann ändern. Bei Unklarheit lieber eine kurze Rückfrage.

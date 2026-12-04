@@ -17,8 +17,8 @@ Ich tippe nicht mehr jede Zeile selbst. Ich arbeite wie ein Tech Lead:
 1. **Ein Orchestrator** (Claude Code, stärkstes Modell) versteht die Aufgabe, plant und zerlegt sie.
 2. **Mehrere Agenten** arbeiten parallel an unabhängigen Teilen – jeder in seinem eigenen
    git-Worktree, damit sich niemand gegenseitig Dateien überschreibt.
-3. **Zwei Modellfamilien**: Claude-Agenten *und* Codex-Agenten. Ein anderes Modell macht andere
-   Fehler – deshalb reviewt Codex, was Claude gebaut hat (und umgekehrt).
+3. **Ein zweites Modell als Prüfer**: Codex (OpenAI) reviewt alles, was die Claude-Agenten bauen.
+   Ein anderes Modell hat andere blinde Flecken – Vier-Augen-Prinzip mit zwei KIs.
 4. **Ich** entscheide, prüfe Diffs, beantworte Rückfragen und merge.
 
 Der Engpass ist nicht mehr Tippen, sondern **klare Aufträge formulieren und Ergebnisse prüfen**.
@@ -28,9 +28,10 @@ flowchart LR
     Ich([Ich]) -->|Ziel, Kontext, Entscheidungen| O[Orchestrator<br/>Claude Code]
     O -->|Plan + Teilaufträge| A1[Claude-Agent 1<br/>worktree agent-1]
     O --> A2[Claude-Agent 2<br/>worktree agent-2]
-    O -->|klar abgegrenzte Umsetzung| C1[Codex-Agent<br/>worktree codex-1]
-    O -.->|Recherche / Review| S[Subagents<br/>researcher · code-reviewer · test-writer]
-    A1 & A2 & C1 -->|Branch + Bericht| R{Review<br/>Claude + Codex}
+    O -.->|Recherche / Tests| S[Subagents<br/>researcher · test-writer]
+    A1 & A2 -->|Branch| CX[Codex-Reviewer<br/>ai review]
+    CX -->|Blocker| A1 & A2
+    CX -->|Urteil: MERGEN| R{Ich prüfe<br/>+ code-reviewer}
     R -->|ok| M[(main)]
     R -->|Nacharbeit| O
 ```
@@ -39,13 +40,15 @@ flowchart LR
 
 | | Claude Code (Claude Pro) | Codex (ChatGPT Pro) |
 |---|---|---|
-| **Rolle** | Orchestrator, Architektur, knifflige Teile | Gut abgegrenzte Umsetzung, Zweit-Review |
-| **Kontingent** | knapp → sparsam einsetzen | großzügig → Fleißarbeit hierhin |
+| **Rolle** | Orchestrator + Umsetzung | **Unabhängiger Reviewer** – prüft, ändert nichts |
+| **Kontingent** | knapp → fürs Bauen | großzügig → gründliche Reviews kosten mich nichts extra |
 | **Regeln** | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` – **dieselbe Datei** (Symlink) |
-| **Review** | `code-reviewer`-Subagent | `ai review` |
+| **Im Cockpit** | ORCHESTRATOR + Worker-Panes | Pane **CODEX REVIEWER** + Befehl `ai review` |
 
-Das verteilt die Last auf zwei Abos und gibt mir bei jedem Merge eine **zweite Meinung von einem
-unabhängigen Modell**.
+Der Ablauf ist fest in den globalen Regeln verankert: **Claude meldet nichts als fertig, bevor
+Codex es geprüft hat.** Claude ruft `ai review` selbst auf, arbeitet die Blocker ab und wiederholt
+das, bis Codex `Urteil: MERGEN` sagt (max. 2 Runden, dann entscheide ich). Bei Bedarf kann Codex
+auch selbst Worker sein: `ai -c 1`.
 
 ---
 
@@ -59,10 +62,11 @@ Fenster 1 · lead                                        Fenster 2 · agents
 │ ORCHESTRATOR              │ AGENT VIEW       │        │ AGENT 1      │ AGENT 2      │
 │ claude                    │ claude agents    │        │ claude       │ claude       │
 │                           │ (alle Hinter-    │        │ agent-1      │ agent-2      │
-│ hier plane ich und        │  grund-Agenten)  │        ├──────────────┴──────────────┤
-│ verteile Aufgaben         ├──────────────────┤        │ CODEX 1                     │
-│                           │ SHELL · git      │        │ codex · .worktrees/codex-1  │
-└───────────────────────────┴──────────────────┘        └─────────────────────────────┘
+│ hier plane ich und        │  grund-Agenten)  │        │              │              │
+│ verteile Aufgaben         ├────────┬─────────┤        │              │              │
+│                           │ SHELL  │ CODEX   │        │              │              │
+│                           │ git    │ REVIEWER│        │              │              │
+└───────────────────────────┴────────┴─────────┘        └──────────────┴──────────────┘
 ```
 
 | Bereich | Was dort läuft | Wofür |
@@ -71,10 +75,11 @@ Fenster 1 · lead                                        Fenster 2 · agents
 | **AGENT VIEW** | `claude agents` | Status aller Hintergrund-Agenten: arbeitet / braucht mich / fertig |
 | **SHELL** | bash | `git`, Tests, `ai review`, schnelle Checks |
 | **AGENT 1–N** | `claude --worktree agent-N` | Claude-Worker, jeder auf eigenem Branch |
-| **CODEX 1–N** | `codex` in `.worktrees/codex-N` | Codex-Worker auf Branch `codex-N` |
+| **CODEX REVIEWER** | `codex` | Unabhängiges Review: `/review` gegen Basis-Branch, Commit oder uncommittete Änderungen |
 
-Standard: **2 Claude- + 1 Codex-Worker** (passend zu Claude Pro + ChatGPT Pro).
-Anpassen mit `ai -n 3 -c 2` oder dauerhaft über `AI_AGENTS` / `AI_CODEX` in der `~/.bashrc`.
+Standard: **Orchestrator + 2 Claude-Worker + Codex-Reviewer** (passend zu Claude Pro + ChatGPT Pro).
+Anpassen mit `ai -n 3` oder dauerhaft über `AI_AGENTS` in der `~/.bashrc`. Optional zusätzlich
+Codex als Worker in eigenem Worktree: `ai -c 1` (Pane *CODEX 1*, Branch `codex-1`).
 
 ---
 
@@ -163,15 +168,13 @@ Für jede Teilaufgabe: Ziel, Dateien, Definition of Done, wie man es testet.
 | **Subagents** | Kurze, fokussierte Hilfsaufgaben, nur das Ergebnis zählt | Im Orchestrator: *„Lass den researcher klären, wie …“* / *„Lass code-reviewer über den Diff schauen“* |
 | **Hintergrund-Agenten** | Unabhängige Aufgaben, die ohne mich laufen können | `ai task "Teilaufgabe 2: …"` oder im AGENT-VIEW-Pane tippen + Enter. Jeder bekommt automatisch einen eigenen Worktree |
 | **Claude-Worker-Panes** | Aufgaben, bei denen ich mitreden will | Teilauftrag in AGENT 1–2 einfügen (`Alt+2` wechselt ins Fenster) |
-| **Codex-Worker** | Klar abgegrenzte Umsetzung, viel Fleißarbeit | Orchestrator schreibt einen **eigenständigen** Auftrag, ich füge ihn in CODEX 1 ein |
 | **Agent Teams** *(experimentell)* | Agenten sollen sich gegenseitig abstimmen | *„Spawn 3 teammates: …“* – in tmux bekommt jeder automatisch ein eigenes Pane. Token-hungrig! |
 
-Ein Prompt für den Orchestrator, der beide Modelle nutzt:
+Typischer Start-Prompt:
 
 ```text
-Plane das Feature in Teilaufgaben. Teil 1 und 2 schicke als Hintergrund-Agenten los.
-Für Teil 3 schreib mir einen vollständigen, eigenständigen Auftrag für Codex
-(Ziel, Dateien, Definition of Done, Testbefehl) – den gebe ich an CODEX 1 weiter.
+Plane das Feature in 2 unabhängige Teilaufgaben und schick beide als Hintergrund-Agenten los.
+Jeder Agent lässt seinen Branch vor dem Fertigmelden von Codex prüfen (ai review).
 ```
 
 ### 3. Überwachen
@@ -184,18 +187,41 @@ Für Teil 3 schreib mir einen vollständigen, eigenständigen Auftrag für Codex
   von Windows/WSL beendet sie aber (danach in der Agent View wieder fortsetzen).
 - Panes, in denen ein Agent auf mich wartet, klingeln – tmux markiert das Fenster in der Leiste.
 
-### 4. Prüfen und zusammenführen – mit zwei Modellen
+### 4. Prüfen – Codex als zweites Augenpaar
 
-```text
-Lass code-reviewer die Branches worktree-agent-1, worktree-agent-2 und codex-1 gegen main prüfen.
-Fass danach zusammen, was gemerged werden kann und was nachgebessert werden muss.
+```mermaid
+sequenceDiagram
+    participant C as Claude-Agent
+    participant X as Codex (Reviewer)
+    participant O as Orchestrator
+    participant M as Ich
+    C->>C: implementieren, testen, committen
+    C->>X: ai review
+    X-->>C: Blocker / Sollte / Kann + Urteil
+    C->>C: Blocker beheben (max. 2 Runden)
+    C->>O: Bericht inkl. Codex-Urteil
+    O->>M: code-reviewer + Codex-Review zusammengefasst
+    M->>M: Diff lesen, mergen
 ```
 
-Und die Gegenprobe vom anderen Modell, im SHELL-Pane auf dem jeweiligen Branch:
+Die Agenten machen das selbst (steht in den globalen Regeln). Ich kann jederzeit nachprüfen:
 
 ```bash
-ai review          # Codex prüft den aktuellen Branch gegen main, ändert nichts
+ai review                    # Codex prüft den aktuellen Branch
+ai review worktree-agent-1   # einen bestimmten Agenten-Branch
+ai review --all              # alle Agenten-Branches nacheinander
 ```
+
+Jedes Codex-Review wird unter `.git/ai-reviews/<branch>.md` abgelegt. Am Ende frage ich den
+Orchestrator:
+
+```text
+Lass code-reviewer alle Agenten-Branches prüfen und gleiche das mit den Codex-Reviews in
+.git/ai-reviews/ ab. Wo sind sich beide Modelle einig, wo widersprechen sie sich?
+Was kann ich mergen?
+```
+
+Für spontane, interaktive Reviews nutze ich das Pane **CODEX REVIEWER** mit `/review`.
 
 Agenten committen auf ihren eigenen Branches und öffnen bei Bedarf Draft-PRs. **Gemerged wird
 nur von mir.** Aufräumen: `ai clean`.
@@ -207,9 +233,9 @@ nur von mir.** Aufräumen: `ai clean`.
 | Befehl | Wirkung |
 |---|---|
 | `ai` | Cockpit im aktuellen Repo (3 Worker) |
-| `ai -n 3 -c 2` / `ai ~/projekte/x` | Andere Anzahl Claude-/Codex-Worker / anderes Verzeichnis |
+| `ai -n 3` / `ai -c 1` / `ai ~/projekte/x` | Mehr Claude-Worker / zusätzlich Codex-Worker / anderes Verzeichnis |
 | `ai task "…"` | Claude-Hintergrund-Agent losschicken |
-| `ai review [branch]` | Codex prüft den aktuellen Branch (Zweitmeinung) |
+| `ai review [branch]` / `ai review --all` | Codex prüft einen / alle Agenten-Branches → `.git/ai-reviews/` |
 | `ai list` | Agent View im Vollbild |
 | `ai init` | Projekt vorbereiten (`.worktreeinclude`) |
 | `ai stop` | Cockpit schließen (Hintergrund-Agenten laufen weiter) |
@@ -236,7 +262,7 @@ Mehr Details: [docs/spickzettel.md](docs/spickzettel.md)
 2. **Definition of Done mitgeben.** „Fertig, wenn `npm test` grün ist und der Endpoint 200 liefert.“
 3. **Erst planen, dann bauen.** Plan-Modus spart mehr Zeit, als er kostet.
 4. **Verifizieren lassen.** Jeder Auftrag endet mit Tests/Linter – nicht mit „sollte passen“.
-5. **Zwei Modelle, zwei Meinungen.** Was Claude baut, prüft Codex – und umgekehrt.
+5. **Zwei Modelle, zwei Meinungen.** Was Claude baut, prüft Codex, bevor es als fertig gilt.
 6. **Ich bleibe Reviewer.** KI schreibt, ich entscheide. Kein Merge ohne gelesenen Diff.
 7. **Lieber 3 gute als 8 halbe Agenten.** Ab 4–5 parallelen Sessions wird mein Review zum Engpass.
 8. **Frisch starten statt zerfasern.** Wiederholt sich ein Agent: Zusammenfassung holen, `/clear`,
@@ -250,16 +276,16 @@ Mehr Details: [docs/spickzettel.md](docs/spickzettel.md)
 | Kurze Frage oder Prüfung mitten in der Arbeit | Subagent (`researcher`, `code-reviewer`) |
 | Unabhängige Aufgabe, ich muss nicht zuschauen | Hintergrund-Agent (`ai task`, Agent View) |
 | Aufgabe, bei der ich mitreden will | Worker-Pane (Claude oder Codex) |
-| Viel Fleißarbeit, Claude-Kontingent schonen | Codex-Worker |
 | Zweitmeinung vor dem Merge | `ai review` (Codex) + `code-reviewer` (Claude) |
+| Claude-Kontingent leer, Arbeit muss weitergehen | Codex-Worker (`ai -c 1`) |
 | Muss laufen, auch wenn der Laptop aus ist | Scheduled Task / Routine in der Cloud (claude.ai/code) |
 | In Skripten oder CI | `claude -p "…"` bzw. `codex exec "…"` |
 
 ### Kontingent (Claude Pro + ChatGPT Pro)
 
 Jeder Agent verbraucht eigenes Kontingent. Mein Standard: **Orchestrator + 2 Claude-Worker +
-1 Codex-Worker**. Claude-Subagents laufen auf Sonnet (in `config/agents/*.md` festgelegt), Opus
-bleibt dem Orchestrator. Fleißarbeit wandert zu Codex, weil ChatGPT Pro dort mehr Luft hat.
+Codex-Reviewer**. Claude-Subagents laufen auf Sonnet (in `config/agents/*.md` festgelegt), Opus
+bleibt dem Orchestrator. Reviews laufen über ChatGPT Pro und belasten das Claude-Kontingent nicht.
 Agent Teams sind token-hungrig – nur gezielt für Reviews und Recherche.
 
 ---
@@ -307,5 +333,5 @@ ai-workflow/
   keinen Neustart ([Herdbell](https://herdbell.com/blog/claude-code-agent-view)).
 - **Hintergrund-Werkzeuge nach Zweck wählen**: Agent View, `-p`, `/loop`, Routines
   ([wmedia.es](https://wmedia.es/en/tips/claude-code-background-agents-map)).
-- **Claude und Codex kombinieren**: Codex-Worker in eigenen Worktrees, Claude als Reviewer
+- **Claude und Codex kombinieren**: zwei Modelle, die sich gegenseitig prüfen
   ([DEV Community](https://dev.to/bokuwalily/swarming-claude-code-and-codex-in-parallel-running-multiple-agents-at-once-with-tmux-and-git-1fej)).

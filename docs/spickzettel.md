@@ -26,7 +26,7 @@
 | `codex` | Interaktive Session im aktuellen Ordner |
 | `codex exec "…"` | Ein Auftrag ohne Rückfragen (Skripte, `ai review`) |
 | `codex resume` | Frühere Session fortsetzen |
-| `/review` | Review: gegen Basis-Branch, uncommittete Änderungen oder Commit |
+| `/review` | Review: gegen Basis-Branch, uncommittete Änderungen oder Commit (im Pane CODEX REVIEWER) |
 | `/permissions` | Festlegen, wann Codex ohne Rückfrage editieren/ausführen darf |
 | `/init` | `AGENTS.md` fürs Projekt erzeugen (gilt auch für Claude Code) |
 

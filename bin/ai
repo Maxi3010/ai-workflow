@@ -2,9 +2,10 @@
 # =====================================================================
 #  ai – mein KI-Cockpit in tmux
 #
-#    ai [verz.] [-n N] [-c N]       Cockpit starten (N Claude-, N Codex-Worker)
+#    ai [verz.] [-n N] [-c N]       Cockpit starten (N Claude-Worker, opt. N Codex-Worker)
 #    ai task "auftrag"              Hintergrund-Agent (Claude) losschicken
-#    ai review [basis-branch]       Zweit-Review des Branches durch Codex
+#    ai review [branch] [basis]     Codex prüft einen Branch (Standard: aktueller)
+#    ai review --all [basis]        Codex prüft alle Agenten-Branches nacheinander
 #    ai list                        Agenten-Übersicht (Agent View)
 #    ai stop [verzeichnis]          Cockpit-Session beenden
 #    ai clean                       Verwaiste Worktrees aufräumen
@@ -14,13 +15,14 @@
 #  Layout:
 #    Fenster 1 "lead"   | Orchestrator (claude)    | Agent View       |
 #                       |                          |------------------|
-#                       |                          | Shell / git      |
-#    Fenster 2 "agents" | Claude- und Codex-Worker, je eigener Worktree |
+#                       |                          | Shell | Codex-   |
+#                       |                          | / git | Reviewer |
+#    Fenster 2 "agents" | Claude-Worker, je eigener git-Worktree      |
 # =====================================================================
 set -euo pipefail
 
 DEFAULT_AGENTS="${AI_AGENTS:-2}"   # Claude Pro: 2 Worker + Orchestrator
-DEFAULT_CODEX="${AI_CODEX:-1}"     # ChatGPT Pro: 1 Codex-Worker
+DEFAULT_CODEX="${AI_CODEX:-0}"     # Codex ist Reviewer; Codex-Worker nur bei Bedarf (-c N)
 REPO_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 
 die()  { printf '\033[31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -28,7 +30,7 @@ info() { printf '\033[36m›\033[0m %s\n' "$*"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' fehlt – bitte setup/02-wsl.sh ausführen."; }
 
-usage() { sed -n '3,18p' "$0" | sed 's/^#  \{0,1\}//; s/^#$//'; }
+usage() { sed -n '3,20p' "$0" | sed 's/^#  \{0,1\}//; s/^#$//'; }
 
 session_name() {
   # tmux-taugliche Kurzform des Projektordners
@@ -117,6 +119,17 @@ cmd_start() {
     tmux send-keys -t "$shell" "git status -sb && git worktree list" Enter
   fi
 
+  # Codex als unabhängiger Reviewer – zweites Modell, eigenes Kontingent.
+  # Im Pane: /review (Basis-Branch, uncommittete Änderungen oder Commit).
+  if command -v codex >/dev/null 2>&1; then
+    local rev
+    rev="$(tmux split-window -h -P -F '#{pane_id}' -t "$shell" -c "$dir" -l 50%)"
+    tmux select-pane -t "$rev" -T "CODEX REVIEWER"
+    tmux send-keys   -t "$rev" "codex" Enter
+  else
+    info "Codex nicht installiert – Cockpit ohne Reviewer-Pane."
+  fi
+
   # --- Fenster 2: agents --------------------------------------------
   local i pane cmd first=1
   new_agent_pane() {
@@ -190,21 +203,49 @@ cmd_clean() {
   info "Einzelnen entfernen: git worktree remove .claude/worktrees/<name>  (Codex: .worktrees/<name>)"
 }
 
+default_base() {
+  local b
+  b="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+  if [ -z "$b" ]; then
+    if git show-ref --verify --quiet refs/heads/main; then b=main; else b=master; fi
+  fi
+  printf '%s' "$b"
+}
+
+review_one() {
+  # $1 = Branch, $2 = Basis. Ergebnis landet zusätzlich in .git/ai-reviews/<branch>.md,
+  # damit der Orchestrator (Claude) es lesen und die Befunde abarbeiten kann.
+  local branch="$1" base="$2" out
+  git rev-parse --verify --quiet "$branch" >/dev/null || die "Branch '$branch' gibt es nicht."
+  if [ -z "$(git log --oneline "$base..$branch" 2>/dev/null)" ] && [ "$branch" != "$(git rev-parse --abbrev-ref HEAD)" ]; then
+    info "'$branch' hat keine Commits gegenüber '$base' – übersprungen."; return
+  fi
+  out="$(git rev-parse --git-common-dir)/ai-reviews/${branch//\//_}.md"
+  mkdir -p "$(dirname "$out")"
+  info "Codex reviewt '$branch' gegen '$base' (ändert nichts) → $out"
+  codex exec "You are an independent senior code reviewer. Another AI (Claude) wrote these changes. \
+Review branch '$branch' against '$base': inspect 'git log $base..$branch' and 'git diff $base...$branch' \
+(plus uncommitted changes if '$branch' is checked out here). Do NOT modify any files or run destructive commands. \
+Verify claims by reading the code and, if the project has tests, run them read-only. \
+Report in German, grouped as: Blocker / Sollte / Kann. For each finding: file:line, the problem in one sentence, \
+a concrete fix. Focus on correctness, edge cases, security, error handling and missing tests. \
+End with one line: 'Urteil: MERGEN' or 'Urteil: NACHARBEIT'." | tee "$out"
+}
+
 cmd_review() {
   # Ein anderes Modell findet andere Fehler: Codex prüft, was Claude gebaut hat.
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
   need codex
-  local base="${1:-}" branch
-  if [ -z "$base" ]; then
-    base="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
-    [ -n "$base" ] || { git show-ref --verify --quiet refs/heads/main && base=main || base=master; }
+  if [ "${1:-}" = "--all" ]; then
+    local base="${2:-$(default_base)}" b found=0
+    while IFS= read -r b; do
+      found=1; review_one "$b" "$base"
+    done < <(git for-each-ref --format='%(refname:short)' refs/heads/ | grep -E '^(worktree-|codex-)' || true)
+    [ "$found" -eq 1 ] || info "Keine Agenten-Branches (worktree-*, codex-*) gefunden."
+    return
   fi
-  branch="$(git rev-parse --abbrev-ref HEAD)"
-  info "Codex reviewt '$branch' gegen '$base' (ändert nichts) …"
-  codex exec "Review the changes on branch '$branch' compared to '$base' (git diff $base...HEAD). \
-Do not modify any files. Report findings in German, grouped as Blocker / Sollte / Kann, \
-each with file:line, the problem in one sentence and a concrete fix. \
-Focus on bugs, edge cases, security and missing tests."
+  local branch="${1:-$(git rev-parse --abbrev-ref HEAD)}"
+  review_one "$branch" "${2:-$(default_base)}"
 }
 
 cmd_init() {
