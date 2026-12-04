@@ -105,7 +105,7 @@ teardown() { sandbox_teardown; }
 
 @test "Cockpit: ohne codex läuft es weiter, nur ohne Reviewer-Pane" {
   remove_stub codex
-  PATH="$STUBS:/usr/local/bin:/usr/bin:/bin"
+  PATH="$STUBS:/usr/bin:/bin"
   run "$AI" "$SANDBOX/shop"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ohne Reviewer-Pane"* ]]
