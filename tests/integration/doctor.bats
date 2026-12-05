@@ -31,10 +31,10 @@ teardown() { sandbox_teardown; }
 }
 
 @test "doctor: erkennt einen kaputten Link und nennt die Lösung" {
-  rm "$HOME/.claude/settings.json"
+  rm "$HOME/.claude/CLAUDE.md"
   run ai doctor
   [ "$status" -eq 1 ]
-  [[ "$output" == *"settings.json zeigt nicht ins Repo"* ]]
+  [[ "$output" == *"CLAUDE.md zeigt nicht ins Repo"* ]]
   [[ "$output" == *"02-wsl.sh erneut ausführen"* ]]
 }
 
@@ -136,4 +136,13 @@ teardown() { sandbox_teardown; }
   run ai doctor
   [[ "$output" == *"bubblewrap fehlt"* ]]
   [[ "$output" == *"Alles eingerichtet"* ]]
+}
+
+@test "Regression: doctor erkennt, wenn Claude Code Regeln aus settings.json entfernt hat" {
+  jq 'del(.worktree) | .permissions.ask -= ["Bash(rm *)"]' "$HOME/.claude/settings.json" > "$BATS_TEST_TMPDIR/s.json"
+  cp "$BATS_TEST_TMPDIR/s.json" "$HOME/.claude/settings.json"
+  run ai doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"weicht vom Repo ab"* ]]
+  [[ "$output" == *"claude-settings.sh apply"* ]]
 }

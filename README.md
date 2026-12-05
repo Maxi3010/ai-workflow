@@ -101,10 +101,12 @@ Das Skript installiert tmux, git, die GitHub CLI, ripgrep, fzf, Claude Code und 
 | Datei im Repo | Ziel | Inhalt |
 |---|---|---|
 | `config/tmux.conf` | `~/.tmux.conf` | Maus, Alt+Pfeile, Pane-Titel, Statusleiste |
-| `config/settings.json` | `~/.claude/settings.json` | Berechtigungen, Agent Teams, keine KI-Attribution |
+| `config/settings.json` | `~/.claude/settings.json` (Kopie, siehe unten) | Berechtigungen, Agent Teams, keine KI-Attribution |
 | `config/CLAUDE.md` | `~/.claude/CLAUDE.md` und `~/.codex/AGENTS.md` | Regeln für beide Tools: Sprache, Rollen, Git, Schreibstil |
 | `config/agents/*.md` | `~/.claude/agents/` | eigene Subagents |
 | `bin/ai` | `~/.local/bin/ai` | das Cockpit |
+
+`settings.json` ist die Ausnahme: Claude Code schreibt selbst in diese Datei, zum Beispiel das Farbschema, und schreibt sie dabei komplett neu. Mit einem Link landete das im Repo, und `git pull` blieb hängen. Deshalb kopiert `scripts/claude-settings.sh apply` die Regeln aus dem Repo hinein und lässt eigene Einträge von Claude Code stehen. `ai doctor` meldet, wenn eine Regel fehlt, und `scripts/claude-settings.sh apply` stellt sie wieder her. Vor jeder Änderung gibt es ein Backup.
 
 Ordnernamen halte ich auf Englisch: `~/projects` in WSL, `C:\Users\<ich>\Projects` unter Windows. Repos, an denen Agenten arbeiten, klone ich nach `~/projects` in WSL, weil das Linux-Dateisystem dort deutlich schneller ist als `/mnt/c/...`. An die Windows-Projekte komme ich über den Link `~/win-projects`, den das Setup anlegt. VS Code öffnet WSL-Projekte mit `code .` direkt aus Ubuntu.
 

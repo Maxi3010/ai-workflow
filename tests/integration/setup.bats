@@ -36,7 +36,9 @@ teardown() { sandbox_teardown; }
   bash "$SETUP" >/dev/null
   local R="$SANDBOX/ai-workflow"
   [ "$(readlink "$HOME/.tmux.conf")" = "$R/config/tmux.conf" ]
-  [ "$(readlink "$HOME/.claude/settings.json")" = "$R/config/settings.json" ]
+  # settings.json ist eine Kopie, kein Link (Claude Code schreibt selbst hinein)
+  [ -f "$HOME/.claude/settings.json" ] && [ ! -L "$HOME/.claude/settings.json" ]
+  bash "$R/scripts/claude-settings.sh" check
   [ "$(readlink "$HOME/.claude/CLAUDE.md")" = "$R/config/CLAUDE.md" ]
   [ "$(readlink "$HOME/.codex/AGENTS.md")" = "$R/config/CLAUDE.md" ]
   [ "$(readlink "$HOME/.local/bin/ai")" = "$R/bin/ai" ]
