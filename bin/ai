@@ -384,7 +384,13 @@ cmd_doctor() {
 
   printf '\n\033[1mKonfiguration\033[0m\n'
   doc_link "$HOME/.tmux.conf"            "$REPO_DIR/config/tmux.conf"
-  doc_link "$HOME/.claude/settings.json" "$REPO_DIR/config/settings.json"
+  local missing
+  if missing="$(bash "$REPO_DIR/scripts/claude-settings.sh" check 2>&1)"; then
+    doc_ok "${HOME/#$HOME/\~}/.claude/settings.json enthält alle Regeln aus dem Repo"
+  else
+    doc_fail "${HOME/#$HOME/\~}/.claude/settings.json weicht vom Repo ab: $(echo "$missing" | head -3 | paste -sd ';' | sed 's/;/; /g')" \
+      "bash $REPO_DIR/scripts/claude-settings.sh apply  (eigene Einträge bleiben, Backup wird angelegt)"
+  fi
   doc_link "$HOME/.claude/CLAUDE.md"     "$REPO_DIR/config/CLAUDE.md"
   doc_link "$HOME/.codex/AGENTS.md"      "$REPO_DIR/config/CLAUDE.md"
   local f
@@ -397,10 +403,10 @@ cmd_doctor() {
     doc_fail "ai ist nicht (oder nicht aus diesem Repo) im PATH" "neue Shell öffnen (exec \$SHELL), sonst Setup erneut ausführen"
   fi
   if command -v jq >/dev/null 2>&1; then
-    if jq -e '.attribution.commit == "" and .attribution.pr == ""' "$REPO_DIR/config/settings.json" >/dev/null 2>&1; then
+    if jq -e '.attribution.commit == "" and .attribution.pr == ""' "$HOME/.claude/settings.json" >/dev/null 2>&1; then
       doc_ok "Claude-Attribution in Commits/PRs abgeschaltet"
     else
-      doc_fail "Claude-Attribution ist nicht abgeschaltet" "config/settings.json prüfen (attribution)"
+      doc_fail "Claude-Attribution ist nicht abgeschaltet" "bash $REPO_DIR/scripts/claude-settings.sh apply"
     fi
   fi
 

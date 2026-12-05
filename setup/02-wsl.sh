@@ -135,7 +135,9 @@ fi
 # 'git diff' zeigt, wie sich mein Setup über die Zeit entwickelt.
 step "Konfiguration verlinken"
 backup_and_link "$REPO_DIR/config/tmux.conf"      "$HOME/.tmux.conf"
-backup_and_link "$REPO_DIR/config/settings.json"  "$HOME/.claude/settings.json"
+# settings.json wird kopiert und zusammengeführt, nicht verlinkt: Claude Code schreibt
+# selbst hinein, und mit einem Link landete das im Repo (siehe scripts/claude-settings.sh)
+while IFS= read -r line; do ok "$line"; done < <(bash "$REPO_DIR/scripts/claude-settings.sh" apply)
 backup_and_link "$REPO_DIR/config/CLAUDE.md"      "$HOME/.claude/CLAUDE.md"
 # Dieselben Regeln für Codex: eine Datei, zwei Tools
 backup_and_link "$REPO_DIR/config/CLAUDE.md"      "$HOME/.codex/AGENTS.md"

@@ -238,3 +238,8 @@ DESTRUCTIVE_RULES=(
     grep -qxF "$rule" <<<"$deny" || { echo "fehlt in permissions.deny: $rule"; return 1; }
   done
 }
+
+@test "Regel: settings.json wird nie ins Home verlinkt (Claude Code schreibt selbst hinein)" {
+  if grep -n 'backup_and_link .*settings.json' "$REPO_ROOT/setup/02-wsl.sh"; then return 1; fi
+  grep -q 'claude-settings.sh" apply' "$REPO_ROOT/setup/02-wsl.sh"
+}
