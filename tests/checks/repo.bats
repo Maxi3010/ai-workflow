@@ -22,7 +22,8 @@ load ../helpers
   grep -q "Keine KI-Wasserzeichen" "$REPO_ROOT/config/CLAUDE.md"
 }
 
-@test "Regel: commit-msg-Hook existiert und ist ausführbar" {
+@test "Regel: commit-msg- und pre-commit-Hook existieren und sind ausführbar" {
+  [ -x "$REPO_ROOT/.githooks/pre-commit" ]
   [ -x "$REPO_ROOT/.githooks/commit-msg" ]
   [ -x "$REPO_ROOT/scripts/check-no-ai-attribution.sh" ]
 }
@@ -137,7 +138,7 @@ load ../helpers
 @test "shellcheck: keine Warnungen" {
   command -v shellcheck >/dev/null || skip "shellcheck nicht installiert"
   shellcheck -S warning "$REPO_ROOT/bin/ai" "$REPO_ROOT"/setup/*.sh \
-    "$REPO_ROOT"/scripts/*.sh "$REPO_ROOT/.githooks/commit-msg"
+    "$REPO_ROOT"/scripts/*.sh "$REPO_ROOT"/.githooks/*
 }
 
 @test "bash -n: alle Skripte sind syntaktisch korrekt" {

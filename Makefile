@@ -3,7 +3,7 @@
 #   make test-unit         Funktionen einzeln (schnell, ohne tmux)
 #   make test-integration  Cockpit in echtem tmux + Setup-Skript in Sandbox
 #   make test-checks       Einzelprüfungen: Konfig, Doku, Lint, Wasserzeichen
-#   make hooks             commit-msg-Hook für dieses Repo aktivieren
+#   make hooks             Git-Hooks (Wasserzeichen, KI-Identität) aktivieren
 
 BATS ?= bats
 
@@ -22,4 +22,4 @@ test-checks:
 
 hooks:
 	git config core.hooksPath .githooks
-	@echo "commit-msg-Hook aktiv."
+	@echo "commit-msg- und pre-commit-Hook aktiv."

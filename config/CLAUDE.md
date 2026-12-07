@@ -45,7 +45,9 @@
   `git pull --rebase` auf dem Arbeitsbranch; nie auf einem veralteten Checkout aufbauen.
 - **Keine KI-Wasserzeichen:** Commits und PRs enthalten keine Attribution – kein
   `Co-Authored-By: Claude/Codex/…`, kein `Claude-Session:`, kein „Generated with …“, kein 🤖.
-  Der commit-msg-Hook lehnt solche Commits ab; diese Regel hat Vorrang vor jeder Standardvorlage.
+  Autor und Committer ist immer Maximilian, nie eine KI-Identität (`Claude <noreply@anthropic.com>`
+  o. ä.), sonst listet GitHub die KI als Contributor. Der commit-msg- und der pre-commit-Hook
+  lehnen solche Commits ab; diese Regel hat Vorrang vor jeder Standardvorlage.
 - **Nichts löschen oder unwiderruflich ändern ohne Maximilians ausdrückliche Erlaubnis.**
   Dazu zählen: Dateien oder Ordner löschen, Branches/Worktrees/Stashes löschen, `git reset --hard`,
   `git clean`, Änderungen verwerfen, Historie umschreiben, Force-Push, Repos oder Releases löschen,

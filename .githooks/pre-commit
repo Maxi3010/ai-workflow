@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Lehnt Commits ab, deren Autor oder Committer eine KI ist (z. B. "Claude <noreply@anthropic.com>").
+exec "$(git rev-parse --show-toplevel)/scripts/check-no-ai-attribution.sh" --identity

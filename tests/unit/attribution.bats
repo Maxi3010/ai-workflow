@@ -94,3 +94,39 @@ msg() { printf '%s\n' "$@" > "$BATS_TEST_TMPDIR/msg"; }
   run git commit --allow-empty -m "feat: sauber"
   [ "$status" -eq 0 ]
 }
+
+@test "--history findet eine KI als Autor oder Committer" {
+  sandbox_setup
+  new_repo "$SANDBOX/repo"
+  cd "$SANDBOX/repo"
+  GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com \
+    git commit -q --allow-empty -m "feat: sauberer Text"
+  run "$CHECK" --history
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"KI-Identität als Autor"* ]]
+}
+
+@test "--history ist grün, wenn nur Menschen committet haben" {
+  sandbox_setup
+  new_repo "$SANDBOX/repo"
+  cd "$SANDBOX/repo"
+  GIT_AUTHOR_NAME="Claudia Huber" GIT_AUTHOR_EMAIL=claudia@example.com \
+    git commit -q --allow-empty -m "feat: x"
+  run "$CHECK" --history
+  [ "$status" -eq 0 ]
+}
+
+@test "pre-commit-Hook blockiert einen Commit mit KI-Identität" {
+  sandbox_setup
+  new_repo "$SANDBOX/repo"
+  mkdir -p "$SANDBOX/repo/.githooks" "$SANDBOX/repo/scripts"
+  cp "$REPO_ROOT/.githooks/pre-commit" "$SANDBOX/repo/.githooks/"
+  cp "$CHECK" "$SANDBOX/repo/scripts/"
+  cd "$SANDBOX/repo"
+  git config core.hooksPath .githooks
+  run env GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com git commit --allow-empty -m "feat: x"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"KI-Identität"* ]]
+  run git commit --allow-empty -m "feat: sauber"
+  [ "$status" -eq 0 ]
+}
