@@ -214,15 +214,6 @@ In den Regeln steht außerdem: Sage ich dem Orchestrator, dass ich weggehe, schi
 | Laptop im Rucksack oder aus | `ai cloud` |
 | jede Nacht dasselbe, zum Beispiel ein Review | `/schedule` in Claude Code, das läuft als geplante Aufgabe in der Cloud |
 
-## Texte, die nicht nach KI klingen
-
-Was die Agenten für Menschen schreiben (README, PR-Beschreibungen, Commit-Texte, Mails), soll klingen, als hätte ich es geschrieben. Dafür installiert das Setup zwei Skills für Claude und Codex:
-
-- [humanizer](https://github.com/blader/humanizer) überarbeitet fertige Texte. Grundlage ist Wikipedias Leitfaden [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing), mit dem Wikipedia-Autoren KI-Texte erkennen. Aufruf mit `/humanizer`.
-- [stop-slop](https://github.com/hardikpandya/stop-slop) ist ein kurzes Regelwerk, das schon beim Schreiben greift: keine Floskeln, keine Dreierlisten aus Gewohnheit, keine Gedankenstriche zwischen allem.
-
-Beide Repos werden geklont, nicht kopiert. Jeder Lauf von `02-wsl.sh` holt per `git pull` den neuesten Stand. Dazu kommen ein paar eigene Regeln in `config/CLAUDE.md`, vor allem für deutsche Texte. Diese README ist selbst nach den Regeln überarbeitet.
-
 ## Tests
 
 Was ich den Agenten sonst immer wieder sagen müsste, prüfen Tests. Bricht jemand eine Abmachung, egal ob ich, Claude oder Codex, wird ein Test rot. Auf GitHub laufen sie bei jedem Push.
@@ -252,7 +243,6 @@ Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `
 | Immer auf dem neuesten Stand arbeiten | Regel in `CLAUDE.md`, `pull.rebase` und `fetch.prune` im Setup, Test |
 | Codex prüft, bevor etwas fertig ist | Regel in `CLAUDE.md`, `ai review` ist ohne Rückfrage erlaubt, Test |
 | Nichts löschen ohne meine Erlaubnis | `permissions.ask` in `settings.json` für rm, git clean, reset --hard, Branch-Löschen, Rebase und Ähnliches; Regel in `CLAUDE.md`; Test, dass keine allow-Regel das aushebelt und kein Agent ohne Rückfragen startet |
-| Texte klingen menschlich | humanizer und stop-slop, Schreibregeln in `CLAUDE.md`, Test |
 | Englische Ordnernamen (`projects`) | Test über Doku und Skripte |
 
 Claude Code startet seit Version 2.1.283 im Auto-Modus und beantwortet die meisten Rückfragen selbst. Die `ask`-Regeln gelten trotzdem: Löschen und Co. fragt immer mich, und `deny`-Regeln blockieren in jedem Modus ([Permission modes](https://code.claude.com/docs/en/permission-modes)). Wer bei jeder Dateiänderung gefragt werden will, setzt `"defaultMode": "default"` unter `permissions`.
