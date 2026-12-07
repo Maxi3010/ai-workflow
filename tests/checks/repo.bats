@@ -243,3 +243,8 @@ DESTRUCTIVE_RULES=(
   if grep -n 'backup_and_link .*settings.json' "$REPO_ROOT/setup/02-wsl.sh"; then return 1; fi
   grep -q 'claude-settings.sh" apply' "$REPO_ROOT/setup/02-wsl.sh"
 }
+
+@test "Regel: MERGEN gilt nur für den geprüften Commit, Exit-Codes sind erklärt" {
+  grep -q "Ein MERGEN zählt nur für den Commit, den Codex wirklich geprüft hat" "$REPO_ROOT/config/CLAUDE.md"
+  grep -q "0 = MERGEN, 2 = NACHARBEIT, 1 = kein gültiges Review" "$REPO_ROOT/config/CLAUDE.md"
+}

@@ -288,14 +288,36 @@ review_one() {
   fi
   out="$(git rev-parse --git-common-dir)/ai-reviews/${branch//\//_}.md"
   mkdir -p "$(dirname "$out")"
-  info "Codex reviewt '$branch' gegen '$base' (ändert nichts) → $out"
-  codex exec "You are an independent senior code reviewer. Another AI (Claude) wrote these changes. \
-Review branch '$branch' against '$base': inspect 'git log $base..$branch' and 'git diff $base...$branch' \
+  local sha limit="${AI_REVIEW_TIMEOUT:-900}" rc=0
+  sha="$(git rev-parse --short "$branch")"
+  info "Codex reviewt '$branch' @ $sha gegen '$base' (ändert nichts, max. ${limit}s) → $out"
+  # Kopfzeile: welcher Commit wann geprüft wurde. So lässt sich nachweisen, dass ein
+  # "MERGEN" zum aktuellen Stand des Branches gehört und nicht zu einem älteren.
+  printf 'Geprüfter Commit: %s (%s gegen %s), %s\n\n' "$sha" "$branch" "$base" "$(date '+%Y-%m-%d %H:%M:%S')" > "$out"
+  # < /dev/null: Ohne Terminal liest codex exec zusätzlich die Standardeingabe bis zum Ende.
+  # In der Hintergrund-Shell eines Agenten kommt dieses Ende nie – codex wartete ewig (07.12.2026).
+  # timeout: Kein Review darf einen Agenten unbegrenzt blockieren.
+  timeout "$limit" codex exec "You are an independent senior code reviewer. Another AI (Claude) wrote these changes. \
+Review branch '$branch' (commit $sha) against '$base': inspect 'git log $base..$branch' and 'git diff $base...$branch' \
 (plus uncommitted changes if '$branch' is checked out here). Do NOT modify any files or run destructive commands. \
 Verify claims by reading the code and, if the project has tests, run them read-only. \
 Report in German, grouped as: Blocker / Sollte / Kann. For each finding: file:line, the problem in one sentence, \
 a concrete fix. Focus on correctness, edge cases, security, error handling and missing tests. \
-End with one line: 'Urteil: MERGEN' or 'Urteil: NACHARBEIT'." | tee "$out"
+End with one line: 'Urteil: MERGEN' or 'Urteil: NACHARBEIT'." < /dev/null | tee -a "$out" || rc=$?
+
+  if [ "$rc" -eq 124 ]; then
+    printf '\nUrteil: KEIN REVIEW (Zeitüberschreitung nach %ss)\n' "$limit" | tee -a "$out"
+    return 1
+  elif [ "$rc" -ne 0 ]; then
+    printf '\nUrteil: KEIN REVIEW (codex endete mit Fehler %s)\n' "$rc" | tee -a "$out"
+    return 1
+  fi
+  # Exit-Code für Agenten: 0 = MERGEN, 2 = NACHARBEIT, 1 = kein gültiges Urteil
+  case "$(grep -o 'Urteil: [A-ZÄÖÜ ]*' "$out" | tail -1)" in
+    "Urteil: MERGEN"*) return 0 ;;
+    "Urteil: NACHARBEIT"*) return 2 ;;
+    *) printf '\nUrteil: KEIN REVIEW (kein Urteil in der Antwort)\n' | tee -a "$out"; return 1 ;;
+  esac
 }
 
 cmd_review() {
@@ -303,12 +325,12 @@ cmd_review() {
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
   need codex
   if [ "${1:-}" = "--all" ]; then
-    local base="${2:-$(default_base)}" b found=0
+    local base="${2:-$(default_base)}" b found=0 worst=0
     while IFS= read -r b; do
-      found=1; review_one "$b" "$base"
-    done < <(git for-each-ref --format='%(refname:short)' refs/heads/ | grep -E '^(worktree-|codex-)' || true)
-    [ "$found" -eq 1 ] || info "Keine Agenten-Branches (worktree-*, codex-*) gefunden."
-    return
+      found=1; review_one "$b" "$base" || worst=$?
+    done < <(git for-each-ref --format='%(refname:short)' refs/heads/ | grep -E '^(worktree-|codex-|feat/)' || true)
+    [ "$found" -eq 1 ] || info "Keine Agenten-Branches (worktree-*, codex-*, feat/*) gefunden."
+    return "$worst"
   fi
   local branch="${1:-$(git rev-parse --abbrev-ref HEAD)}"
   review_one "$branch" "${2:-$(default_base)}"

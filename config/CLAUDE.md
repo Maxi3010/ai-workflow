@@ -33,6 +33,11 @@
   widersprichst, begründe es kurz im Bericht – nicht stillschweigend ignorieren.
 - Nach den Korrekturen erneut `ai review`, bis das Urteil `MERGEN` lautet (höchstens 2 Runden,
   danach mir die offenen Punkte vorlegen).
+- **Ein MERGEN zählt nur für den Commit, den Codex wirklich geprüft hat.** Die erste Zeile in
+  `.git/ai-reviews/<branch>.md` nennt ihn („Geprüfter Commit: …“). Nach jedem neuen Commit ist
+  ein neues `ai review` nötig. Nie MERGEN melden, ohne dass dieser Lauf stattgefunden hat.
+- Exit-Code von `ai review`: 0 = MERGEN, 2 = NACHARBEIT, 1 = kein gültiges Review (Fehler oder
+  Zeitüberschreitung). Bei 1 nicht weiter warten oder raten, sondern mir „kein Review“ melden.
 - Gilt für Codex: Du reviewst, du änderst nichts. Sei kritisch und konkret.
 
 ## Feste Regeln (werden durch Tests/Hooks geprüft – nicht verhandelbar)

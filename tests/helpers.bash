@@ -31,6 +31,21 @@ sandbox_setup() {
   for name in claude codex gh apt-get curl npm rg bwrap; do
     make_stub "$name"
   done
+  # codex exec liefert wie das echte Codex ein Urteil (steuerbar über CODEX_STUB_VERDICT,
+  # NONE = kein Urteil). CODEX_STUB_SLEEP verzögert, CODEX_STUB_READ_STDIN liest die
+  # Standardeingabe bis zum Ende – so wie codex exec ohne Terminal.
+  cat > "$STUBS/codex" <<'STUB'
+#!/usr/bin/env bash
+echo "codex${*:+ $*}" >> "$CALLS"
+if [ "$1" = exec ]; then
+  [ -n "${CODEX_STUB_SLEEP:-}" ] && sleep "$CODEX_STUB_SLEEP"
+  [ -n "${CODEX_STUB_READ_STDIN:-}" ] && cat >/dev/null
+  echo "### Blocker"; echo "Keine."
+  [ "${CODEX_STUB_VERDICT:-MERGEN}" = NONE ] || echo "Urteil: ${CODEX_STUB_VERDICT:-MERGEN}"
+fi
+exit "${CODEX_STUB_EXIT:-0}"
+STUB
+  chmod +x "$STUBS/codex"
   # sudo führt den Befehl einfach aus (der dann selbst ein Stub ist)
   printf '#!/usr/bin/env bash\nexec "$@"\n' > "$STUBS/sudo"
   chmod +x "$STUBS/sudo"

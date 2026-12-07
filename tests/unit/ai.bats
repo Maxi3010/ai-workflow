@@ -289,3 +289,67 @@ cloud_repo() {
   run cmd_awake
   grep -q "SetThreadExecutionState" "$CALLS"
 }
+
+# --- ai review: Funde aus dem Praxistest (07.12.2026) ------------------
+
+@test "Regression: review hängt nicht, wenn die Standardeingabe nie geschlossen wird" {
+  # Im Praxistest wartete codex exec 17 Minuten auf das Ende der Standardeingabe,
+  # weil die Hintergrund-Shell des Agenten sie offen hielt.
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/x
+  cd "$SANDBOX/repo"
+  export CODEX_STUB_READ_STDIN=1
+  # 'sleep 60 |' hält die Standardeingabe offen; ohne < /dev/null hinge der Test 60 s
+  run timeout 15 bash -c "sleep 60 | '$AI' review feat/x"
+  [ "$status" -eq 0 ] || { echo "status=$status (124 = hängt)"; return 1; }
+}
+
+@test "review: Zeitgrenze bricht ein hängendes Review ab und meldet KEIN REVIEW" {
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/x
+  cd "$SANDBOX/repo"
+  export CODEX_STUB_SLEEP=10 AI_REVIEW_TIMEOUT=1
+  run "$AI" review feat/x
+  [ "$status" -eq 1 ]
+  grep -q "Urteil: KEIN REVIEW (Zeitüberschreitung" .git/ai-reviews/feat_x.md
+}
+
+@test "review: Exit-Code 0 bei MERGEN, 2 bei NACHARBEIT, 1 ohne Urteil" {
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/x
+  cd "$SANDBOX/repo"
+  CODEX_STUB_VERDICT=MERGEN run "$AI" review feat/x;     [ "$status" -eq 0 ]
+  CODEX_STUB_VERDICT=NACHARBEIT run "$AI" review feat/x; [ "$status" -eq 2 ]
+  CODEX_STUB_VERDICT=NONE run "$AI" review feat/x;       [ "$status" -eq 1 ]
+  grep -q "kein Urteil in der Antwort" .git/ai-reviews/feat_x.md
+}
+
+@test "review: Fehler von codex wird nicht als Urteil gewertet" {
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/x
+  cd "$SANDBOX/repo"
+  export CODEX_STUB_EXIT=3
+  run "$AI" review feat/x
+  [ "$status" -eq 1 ]
+  grep -q "KEIN REVIEW (codex endete mit Fehler" .git/ai-reviews/feat_x.md
+}
+
+@test "review: Bericht nennt den geprüften Commit (Nachweis, dass MERGEN zum Stand passt)" {
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/x
+  cd "$SANDBOX/repo"
+  "$AI" review feat/x
+  head -1 .git/ai-reviews/feat_x.md | grep -q "Geprüfter Commit: $(git rev-parse --short feat/x)"
+  grep -q "(commit $(git rev-parse --short feat/x))" "$CALLS"
+}
+
+@test "review --all: nimmt auch feat/-Branches mit und meldet das schlechteste Ergebnis" {
+  new_repo "$SANDBOX/repo"
+  add_branch_commit "$SANDBOX/repo" feat/a
+  add_branch_commit "$SANDBOX/repo" worktree-agent-1
+  cd "$SANDBOX/repo"
+  export CODEX_STUB_VERDICT=NACHARBEIT
+  run "$AI" review --all
+  [ "$status" -eq 2 ]
+  [ -f .git/ai-reviews/feat_a.md ] && [ -f .git/ai-reviews/worktree-agent-1.md ]
+}
