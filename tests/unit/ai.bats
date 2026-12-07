@@ -8,7 +8,9 @@ setup() {
   # Funktionen laden, ohne main auszuführen
   # shellcheck disable=SC1090
   source "$AI"
-  set +e +u   # bats braucht die Kontrolle über Fehler selbst
+  # Nur -u aufheben: bin/ai setzt beim Laden "set -euo pipefail". -e MUSS bleiben,
+  # sonst zählt in bats nur die letzte Zeile jedes Tests (so geschehen bis 07.12.2026).
+  set +u
 }
 
 teardown() { sandbox_teardown; }
@@ -299,8 +301,9 @@ cloud_repo() {
   add_branch_commit "$SANDBOX/repo" feat/x
   cd "$SANDBOX/repo"
   export CODEX_STUB_READ_STDIN=1
-  # 'sleep 60 |' hält die Standardeingabe offen; ohne < /dev/null hinge der Test 60 s
-  run timeout 15 bash -c "sleep 60 | '$AI' review feat/x"
+  # < <(sleep 60) hält die Standardeingabe offen, ohne dass die Shell auf sleep wartet.
+  # (Eine Pipeline "sleep 60 | ai review" wartet immer auf sleep und taugt nicht als Test.)
+  run timeout 15 bash -c "'$AI' review feat/x < <(sleep 60)"
   [ "$status" -eq 0 ] || { echo "status=$status (124 = hängt)"; return 1; }
 }
 

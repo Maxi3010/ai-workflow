@@ -248,3 +248,11 @@ DESTRUCTIVE_RULES=(
   grep -q "Ein MERGEN zählt nur für den Commit, den Codex wirklich geprüft hat" "$REPO_ROOT/config/CLAUDE.md"
   grep -q "0 = MERGEN, 2 = NACHARBEIT, 1 = kein gültiges Review" "$REPO_ROOT/config/CLAUDE.md"
 }
+
+@test "Testsuite: kein Test schaltet die Fehlerprüfung ab (set +e)" {
+  # Bis 07.12.2026 stand 'set +e' im setup der Unit-Tests. Dann zählte in bats nur die
+  # letzte Zeile jedes Tests, und ein kaputter Test lief grün durch.
+  local hits
+  hits="$(grep -rnE '^\s*set [+]e|set [+]e [+]|set [+][a-z]*e' "$REPO_ROOT/tests" | grep -v 'grep -rnE' || true)"
+  [ -z "$hits" ] || { echo "$hits"; return 1; }
+}

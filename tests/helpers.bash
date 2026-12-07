@@ -88,6 +88,8 @@ add_branch_commit() {
   local dir="$1" branch="$2" base
   base="$(git -C "$dir" rev-parse --abbrev-ref HEAD)"
   git -C "$dir" checkout -q -b "$branch"
+  # Branch-Namen mit "/" (feat/x) brauchen den Unterordner
+  mkdir -p "$(dirname "$dir/$branch.txt")"
   echo "$branch" > "$dir/$branch.txt"
   git -C "$dir" add "$branch.txt"
   git -C "$dir" commit -q -m "feat: $branch"
