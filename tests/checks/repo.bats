@@ -253,6 +253,7 @@ DESTRUCTIVE_RULES=(
   # Bis 07.12.2026 stand 'set +e' im setup der Unit-Tests. Dann zählte in bats nur die
   # letzte Zeile jedes Tests, und ein kaputter Test lief grün durch.
   local hits
-  hits="$(grep -rnE '^\s*set [+]e|set [+]e [+]|set [+][a-z]*e' "$REPO_ROOT/tests" | grep -v 'grep -rnE' || true)"
+  # Nur echte Befehle zählen: Kommentarzeilen und diese Prüfung selbst ausnehmen
+  hits="$(grep -rnE 'set [+][a-z]*e' "$REPO_ROOT/tests" | grep -vE ':[0-9]+:\s*(#|@test)' | grep -v 'grep -rnE' || true)"
   [ -z "$hits" ] || { echo "$hits"; return 1; }
 }
