@@ -145,3 +145,17 @@ teardown() { sandbox_teardown; }
   [[ "$output" == *"beendet"* ]]
   if tmux has-session -t ai-shop 2>/dev/null; then return 1; fi
 }
+
+@test "Regression: alle Worker teilen sich genau EIN agents-Fenster" {
+  # 07.12.2026: pro Worker entstand ein eigenes Fenster (2:agents, 3:agents),
+  # weil eine Variable in einer Subshell gesetzt wurde.
+  "$AI" "$SANDBOX/shop" -n 3 -c 1
+  [ "$(tmux list-windows -t ai-shop -F '#W' | grep -cx agents)" -eq 1 ]
+  [ "$(tmux list-windows -t ai-shop | wc -l)" -eq 2 ]
+  [ "$(tmux list-panes -t ai-shop:agents | wc -l)" -eq 4 ]
+}
+
+@test "Cockpit: lead-Fenster hat genau 4 Panes (Orchestrator, Agent View, Shell, Codex)" {
+  "$AI" "$SANDBOX/shop"
+  [ "$(tmux list-panes -t ai-shop:lead | wc -l)" -eq 4 ]
+}

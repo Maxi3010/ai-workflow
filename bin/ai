@@ -138,10 +138,13 @@ cmd_start() {
   fi
 
   # --- Fenster 2: agents --------------------------------------------
-  local i pane cmd first=1
+  local i pane cmd
+  # Ob das agents-Fenster schon existiert, fragt tmux selbst: new_agent_pane läuft
+  # in $(...), also in einer Subshell – eine Variable wie "first=0" ginge dort verloren
+  # (so entstand pro Worker ein eigenes Fenster).
+  agents_window_exists() { tmux list-windows -t "$s" -F '#W' | grep -qx agents; }
   new_agent_pane() {
-    if [ "$first" -eq 1 ]; then
-      first=0
+    if ! agents_window_exists; then
       tmux new-window -P -F '#{pane_id}' -t "$s" -n agents -c "$1"
     else
       tmux split-window -P -F '#{pane_id}' -t "$s:agents" -c "$1"
@@ -175,7 +178,7 @@ cmd_start() {
       tmux send-keys   -t "$pane" "codex" Enter
     done
   fi
-  if [ "$first" -eq 0 ]; then
+  if agents_window_exists; then
     tmux select-layout -t "$s:agents" tiled >/dev/null
   fi
 
