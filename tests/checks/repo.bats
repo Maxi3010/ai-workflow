@@ -65,7 +65,7 @@ load ../helpers
 
 @test "Regel: Projektordner heißt projects (englisch), nicht projekte" {
   run grep -rn --include='*.md' --include='*.sh' --include='*.ps1' -i '~/projekte\|\\Projekte' \
-    "$REPO_ROOT/README.md" "$REPO_ROOT/docs" "$REPO_ROOT/setup" "$REPO_ROOT/config"
+    "$REPO_ROOT/README.md" "$REPO_ROOT/README.de.md" "$REPO_ROOT/docs" "$REPO_ROOT/setup" "$REPO_ROOT/config" "$REPO_ROOT/ideas"
   [ "$status" -ne 0 ] || { echo "Noch deutsch benannt: $output"; return 1; }
 }
 
@@ -102,7 +102,7 @@ load ../helpers
 
 @test "README dokumentiert jeden ai-Unterbefehl" {
   local cmd
-  for cmd in task cloud awake review list stop clean init doctor playground help; do
+  for cmd in task cloud awake review list stop clean init doctor playground office help; do
     grep -q "^    $cmd)\|^    $cmd|" "$REPO_ROOT/bin/ai" || continue
     grep -q "ai $cmd" "$REPO_ROOT/README.md" || { echo "README erwähnt 'ai $cmd' nicht"; return 1; }
   done
@@ -257,4 +257,18 @@ DESTRUCTIVE_RULES=(
   # Nur echte Befehle zählen: Kommentarzeilen und diese Prüfung selbst ausnehmen
   hits="$(grep -rnE 'set [+][a-z]*e' "$REPO_ROOT/tests" | grep -vE ':[0-9]+:\s*(#|@test)' | grep -v 'grep -rnE' || true)"
   [ -z "$hits" ] || { echo "$hits"; return 1; }
+}
+
+@test "Regel: README gibt es auf Englisch und Deutsch, mit Umschalter" {
+  [ -f "$REPO_ROOT/README.md" ] && [ -f "$REPO_ROOT/README.de.md" ]
+  grep -q "(README.de.md)" "$REPO_ROOT/README.md"
+  grep -q "(README.md)" "$REPO_ROOT/README.de.md"
+}
+
+@test "Regel: README.de.md dokumentiert dieselben ai-Unterbefehle" {
+  local cmd
+  for cmd in task cloud awake review list stop clean init doctor playground office help; do
+    grep -q "ai $cmd" "$REPO_ROOT/README.md" || continue
+    grep -q "ai $cmd" "$REPO_ROOT/README.de.md" || { echo "README.de.md erwähnt 'ai $cmd' nicht"; return 1; }
+  done
 }

@@ -1,75 +1,89 @@
-# Wie ich mit KI arbeite
+# How I work with AI
 
-Mein Setup für Softwareentwicklung mit KI-Agenten auf Windows mit WSL2. Claude Code plant und verteilt die Arbeit, mehrere Agenten laufen parallel in tmux, und OpenAI Codex prüft alles, bevor ich es merge.
+**English** · [Deutsch](README.de.md)
 
-Ich bin Maximilian und entwickle hauptsächlich im SAP-Umfeld (ABAP, SAP BTP, S/4HANA Cloud, CAP). Mit diesem Repo baue ich das Setup auf einem neuen Rechner in etwa 15 Minuten wieder auf.
+My setup for building software with AI agents on Windows with WSL2. Claude Code plans the work and hands it out, several agents run in parallel in tmux, and OpenAI Codex reviews everything before I merge it.
 
-## Wie es funktioniert
+I'm Maximilian and I mostly work in the SAP world (ABAP, SAP BTP, S/4HANA Cloud, CAP). With this repo I can rebuild the whole setup on a new machine in about 15 minutes.
 
-Eine Claude-Code-Session ist der Orchestrator. Ihr beschreibe ich, was ich will. Sie liest sich in den Code ein, macht einen Plan und teilt die Arbeit in unabhängige Teilaufgaben auf. Jede Teilaufgabe übernimmt ein eigener Agent in einem eigenen git-Worktree, also mit eigener Kopie der Dateien und eigenem Branch. So überschreiben sich die Agenten nichts gegenseitig.
+## How it works
 
-Bevor ein Agent „fertig“ meldet, schaut Codex über seinen Branch. Codex ist ein anderes Modell von einem anderen Anbieter und übersieht andere Dinge als Claude. Was Codex als Blocker markiert, bessert der Agent nach. Am Ende lese ich den Diff und merge selbst.
+One Claude Code session is the orchestrator. I tell it what I want. It reads the code, makes a plan and splits the work into independent tasks. Each task goes to its own agent in its own git worktree, so every agent has its own copy of the files and its own branch. Nobody overwrites anybody.
 
-Am meisten Zeit kostet mich inzwischen, gute Aufträge zu schreiben und Ergebnisse zu prüfen. Getippt wird kaum noch.
+Before an agent reports "done", Codex looks at its branch. Codex is a different model from a different company and misses different things than Claude does. Whatever Codex marks as a blocker, the agent fixes. At the end I read the diff and merge myself.
+
+Most of my time now goes into writing good tasks and checking results. I hardly type code anymore.
 
 ```mermaid
 flowchart LR
-    Ich([Ich]) -->|Ziel, Kontext, Entscheidungen| O[Orchestrator<br/>Claude Code]
-    O -->|Plan + Teilaufträge| A1[Claude-Agent 1<br/>worktree agent-1]
-    O --> A2[Claude-Agent 2<br/>worktree agent-2]
-    O -.->|Recherche / Tests| S[Subagents<br/>researcher · test-writer]
-    A1 & A2 -->|Branch| CX[Codex-Reviewer<br/>ai review]
-    CX -->|Blocker| A1 & A2
-    CX -->|Urteil: MERGEN| R{Ich prüfe<br/>+ code-reviewer}
+    Me([Me]) -->|goal, context, decisions| O[Orchestrator<br/>Claude Code]
+    O -->|plan + tasks| A1[Claude agent 1<br/>worktree agent-1]
+    O --> A2[Claude agent 2<br/>worktree agent-2]
+    O -.->|research / tests| S[Subagents<br/>researcher · test-writer]
+    A1 & A2 -->|branch| CX[Codex reviewer<br/>ai review]
+    CX -->|blockers| A1 & A2
+    CX -->|verdict: MERGEN| R{I check<br/>+ code-reviewer}
     R -->|ok| M[(main)]
-    R -->|Nacharbeit| O
+    R -->|rework| O
 ```
 
-### Claude baut, Codex prüft
+### Claude builds, Codex reviews
 
 | | Claude Code (Claude Pro) | Codex (ChatGPT Pro) |
 |---|---|---|
-| Rolle | Orchestrator und Umsetzung | Reviewer, ändert selbst nichts |
-| Kontingent | knapp, also fürs Bauen | großzügig, Reviews kosten mich nichts extra |
-| Regeln | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (dieselbe Datei per Symlink) |
-| Im Cockpit | ORCHESTRATOR und Worker-Panes | Pane CODEX REVIEWER und `ai review` |
+| Role | orchestrator and implementation | reviewer, never changes code |
+| Quota | tight, so it goes into building | generous, reviews cost me nothing extra |
+| Rules | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (same file, symlinked) |
+| In the cockpit | ORCHESTRATOR and worker panes | CODEX REVIEWER pane and `ai review` |
 
-Die Reihenfolge steht in den globalen Regeln: Claude ruft `ai review` selbst auf, behebt die Blocker und wiederholt das, bis Codex `Urteil: MERGEN` schreibt. Nach zwei Runden ohne Einigung lande ich bei mir auf dem Tisch. Wenn das Claude-Kontingent knapp wird, kann Codex mit `ai -c 1` auch selbst als Worker mitarbeiten.
+The order is written into the global rules: Claude runs `ai review` itself, fixes the blockers and repeats until Codex writes `Urteil: MERGEN` (the rules and verdicts are in German, "MERGEN" means "merge it"). After two rounds without agreement, it lands on my desk. If the Claude quota runs low, `ai -c 1` adds Codex as a worker too.
 
-## Das Cockpit
+## The cockpit
 
-`ai` startet im aktuellen Projekt eine tmux-Session mit zwei Fenstern:
+`ai` starts a tmux session with two windows for the current project:
 
 ```
-Fenster 1 · lead                                        Fenster 2 · agents
+Window 1 · lead                                         Window 2 · agents
 ┌───────────────────────────┬──────────────────┐        ┌──────────────┬──────────────┐
 │ ORCHESTRATOR              │ AGENT VIEW       │        │ AGENT 1      │ AGENT 2      │
 │ claude                    │ claude agents    │        │ claude       │ claude       │
-│                           │ (alle Hinter-    │        │ agent-1      │ agent-2      │
-│ hier plane ich und        │  grund-Agenten)  │        │              │              │
-│ verteile Aufgaben         ├────────┬─────────┤        │              │              │
+│                           │ (all background  │        │ agent-1      │ agent-2      │
+│ this is where I plan      │  agents)         │        │              │              │
+│ and hand out work         ├────────┬─────────┤        │              │              │
 │                           │ SHELL  │ CODEX   │        │              │              │
 │                           │ git    │ REVIEWER│        │              │              │
 └───────────────────────────┴────────┴─────────┘        └──────────────┴──────────────┘
 ```
 
-| Pane | Läuft dort | Wofür |
+| Pane | Runs | For |
 |---|---|---|
-| ORCHESTRATOR | `claude` | planen, aufteilen, Ergebnisse zusammenführen |
-| AGENT VIEW | `claude agents` | Überblick über die Hintergrund-Agenten: arbeitet, wartet auf mich, fertig |
-| SHELL | bash | `git`, Tests, `ai review` |
-| AGENT 1–N | `claude --worktree agent-N` | Claude-Worker, jeder auf eigenem Branch |
-| CODEX REVIEWER | `codex` | Reviews per `/review` gegen einen Branch, einen Commit oder offene Änderungen |
+| ORCHESTRATOR | `claude` | planning, splitting work, bringing results together |
+| AGENT VIEW | `claude agents` | overview of the background agents: working, waiting for me, done |
+| SHELL | bash | `git`, tests, `ai review` |
+| AGENT 1–N | `claude --worktree agent-N` | Claude workers, each on its own branch |
+| CODEX REVIEWER | `codex` | reviews with `/review` against a branch, a commit or uncommitted changes |
 
-Standardmäßig sind es zwei Claude-Worker, das passt zu Claude Pro. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
+The default is two Claude workers, which fits Claude Pro. `ai -n 3` gives you three, and `AI_AGENTS` in `~/.bashrc` or `~/.zshrc` makes it permanent. `ai -c 1` also starts a Codex worker in `.worktrees/codex-1`.
+
+### The pixel office
+
+The agent view is useful but plain. With `ai office` I also see my agents as characters in a pixel-art office in the browser. Whoever is working sits at a desk and types. Whoever is searching reads. Whoever is waiting for me holds up a sign. Finished agents wander around the lounge, and subagents get their own characters.
+
+Under the hood this is [Pixel Agents](https://github.com/pablodelucca/pixel-agents). `ai office` starts it in its own `office` window in the cockpit, with a pinned version and with `--no-terminal`, so the office can only watch and can't start agents itself. I open the link with `?token=…` in the Windows browser, which works directly thanks to mirrored networking.
+
+On first start the office asks in the browser whether it may add hooks to `~/.claude/settings.json`. It changes nothing before that, makes a backup first, and everything stays on `127.0.0.1`. I skipped the optional usage bars, the characters work without them. Everything can be switched off in the office settings.
+
+A trap from my first try: without Node.js in Ubuntu, WSL falls back to the Windows `npx`. The office then runs on Windows, the hooks end up in Claude's Windows settings, and the office never sees the agents in WSL. That's why the setup installs Node.js 22 in Ubuntu, and `ai office` stops if it only finds the Windows `npx`.
+
+Codex doesn't show up in the office yet, Pixel Agents only knows Claude Code so far. How the Codex reviewer could get its own character is in [ideas/office-mode.md](ideas/office-mode.md).
 
 ## Setup
 
-Was man braucht: Windows 10 oder 11 (64 Bit) mit Admin-Rechten, ein Claude-Abo und ein ChatGPT-Abo (ich habe jeweils Pro) und einen GitHub-Account.
+You need Windows 10 or 11 (64-bit) with admin rights, a Claude subscription, a ChatGPT subscription (I have Pro for both) and a GitHub account.
 
-### Schritt 1: Windows
+### Step 1: Windows
 
-In einer PowerShell als Administrator:
+In PowerShell as administrator:
 
 ```powershell
 mkdir $HOME\Projects -Force; cd $HOME\Projects
@@ -79,273 +93,295 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 .\setup\01-windows.ps1
 ```
 
-Das Skript installiert WSL2 mit Ubuntu, Windows Terminal und eine Programmierschrift. Außerdem legt es eine `.wslconfig` an (8 GB RAM, mirrored networking). Danach den Rechner neu starten.
+The script installs WSL2 with Ubuntu, Windows Terminal and a coding font. It also writes a `.wslconfig` (8 GB RAM, mirrored networking). Restart the machine afterwards.
 
-### Schritt 2: Ubuntu
+### Step 2: Ubuntu
 
-Ubuntu aus dem Startmenü öffnen, Benutzer anlegen, dann:
+Open Ubuntu from the Start menu, create your user, then:
 
 ```bash
 git clone https://github.com/Maxi3010/ai-workflow.git ~/projects/ai-workflow
 bash ~/projects/ai-workflow/setup/02-wsl.sh
-exec $SHELL         # neue Shell (bash oder zsh), damit PATH stimmt
-gh auth login      # GitHub verbinden
-claude             # einmal einloggen, dann /exit
-codex              # "Sign in with ChatGPT", dann /quit
+exec $SHELL         # new shell (bash or zsh) so PATH is right
+gh auth login      # connect GitHub
+claude             # log in once, then /exit
+codex              # "Sign in with ChatGPT", then /quit
 ```
 
-Beim ersten `claude` und `codex` öffnet sich der Browser zum Einloggen. Unter WSL kann der Link dabei abgeschnitten werden, dann meldet die Seite „Fehlender client_id Parameter“. Das Setup installiert deshalb `wslu` und setzt `BROWSER=wslview`. Klappt es trotzdem nicht, den vollständigen Link aus dem Terminal kopieren und selbst im Browser öffnen.
+The first `claude` and `codex` open the browser to log in. Under WSL the link can get cut off, and the page then complains about a missing `client_id` parameter. The setup installs `wslu` and sets `BROWSER=wslview` for that reason. If it still fails, copy the full link from the terminal and open it yourself.
 
-Das Skript installiert tmux, git, die GitHub CLI, ripgrep, fzf, Claude Code und Codex. Die Konfiguration verlinkt es aus diesem Repo nach `~`, statt sie zu kopieren. Änderungen am Setup landen dadurch automatisch in git.
+The script installs tmux, git, the GitHub CLI, ripgrep, fzf, Node.js 22, Claude Code and Codex. It links the configuration from this repo into `~` instead of copying it, so changes to the setup end up in git automatically.
 
-| Datei im Repo | Ziel | Inhalt |
+| File in the repo | Target | Contents |
 |---|---|---|
-| `config/tmux.conf` | `~/.tmux.conf` | Maus, Alt+Pfeile, Pane-Titel, Statusleiste |
-| `config/settings.json` | `~/.claude/settings.json` (Kopie, siehe unten) | Berechtigungen, Agent Teams, keine KI-Attribution |
-| `config/CLAUDE.md` | `~/.claude/CLAUDE.md` und `~/.codex/AGENTS.md` | Regeln für beide Tools: Sprache, Rollen, Git, Schreibstil |
-| `config/agents/*.md` | `~/.claude/agents/` | eigene Subagents |
-| `bin/ai` | `~/.local/bin/ai` | das Cockpit |
+| `config/tmux.conf` | `~/.tmux.conf` | mouse, Alt+arrows, pane titles, status bar |
+| `config/settings.json` | `~/.claude/settings.json` (copied, see below) | permissions, agent teams, no AI attribution |
+| `config/CLAUDE.md` | `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` | rules for both tools: language, roles, git, writing style |
+| `config/agents/*.md` | `~/.claude/agents/` | my own subagents |
+| `bin/ai` | `~/.local/bin/ai` | the cockpit |
 
-`settings.json` ist die Ausnahme: Claude Code schreibt selbst in diese Datei, zum Beispiel das Farbschema, und schreibt sie dabei komplett neu. Mit einem Link landete das im Repo, und `git pull` blieb hängen. Deshalb kopiert `scripts/claude-settings.sh apply` die Regeln aus dem Repo hinein und lässt eigene Einträge von Claude Code stehen. `ai doctor` meldet, wenn eine Regel fehlt, und `scripts/claude-settings.sh apply` stellt sie wieder her. Vor jeder Änderung gibt es ein Backup.
+`settings.json` is the exception. Claude Code writes to this file itself, for example the color theme, and rewrites it completely when it does. With a symlink that ended up in the repo and blocked `git pull`. So `scripts/claude-settings.sh apply` copies the rules from the repo into the file and leaves Claude Code's own entries alone. `ai doctor` reports a missing rule, and `scripts/claude-settings.sh apply` puts it back. Every change makes a backup first.
 
-Ordnernamen halte ich auf Englisch: `~/projects` in WSL, `C:\Users\<ich>\Projects` unter Windows. Repos, an denen Agenten arbeiten, klone ich nach `~/projects` in WSL, weil das Linux-Dateisystem dort deutlich schneller ist als `/mnt/c/...`. An die Windows-Projekte komme ich über den Link `~/win-projects`, den das Setup anlegt. VS Code öffnet WSL-Projekte mit `code .` direkt aus Ubuntu.
+I keep folder names in English: `~/projects` in WSL, `C:\Users\<me>\Projects` on Windows. Repos that agents work on go into `~/projects` in WSL, because the Linux file system there is much faster than `/mnt/c/...`. The Windows projects are reachable through the `~/win-projects` link the setup creates. VS Code opens WSL projects with `code .` straight from Ubuntu.
 
-## Ein Arbeitstag
+## A working day
 
 ```bash
 cd ~/projects/my-repo
-ai                 # Cockpit starten oder wieder anhängen
+ai                 # start the cockpit or reattach
 ```
 
-Beim ersten Mal in einem Repo:
+The first time in a repo:
 
 ```bash
-ai init            # legt .worktreeinclude an, damit .env & Co. in jeden Worktree kopiert werden
-claude             # dem Ordner vertrauen, /exit
-ai                 # jetzt können die Worker ihre Worktrees anlegen
+ai init            # creates .worktreeinclude so .env & co. get copied into every worktree
+claude             # trust the folder, /exit
+ai                 # now the workers can create their worktrees
 ```
 
-Ein Worktree ist ein frischer Checkout, `node_modules` und venvs fehlen dort. Deshalb steht in den Regeln, dass Agenten zuerst die Abhängigkeiten installieren und Dev-Server auf einem freien Port starten.
+A worktree is a fresh checkout without `node_modules` or venvs. That's why the rules tell agents to install dependencies first and to start dev servers on a free port.
 
-### Planen
+### Plan
 
-Ich fange im Plan-Modus an (`Shift+Tab`), damit Claude erst nachdenkt und dann baut:
+I start in plan mode (`Shift+Tab`) so Claude thinks before it builds:
 
 ```text
-Ich will eine CSV-Export-Funktion für die Bestellübersicht.
-Lies dir zuerst src/orders/ an, dann mach einen Plan, der sich in 3 unabhängige
-Teilaufgaben zerlegen lässt (keine zwei Teile fassen dieselbe Datei an).
-Für jede Teilaufgabe: Ziel, Dateien, Definition of Done, wie man es testet.
+I want a CSV export for the order overview.
+Read src/orders/ first, then make a plan that splits into 3 independent
+tasks (no two tasks touch the same file).
+For each task: goal, files, definition of done, how to test it.
 ```
 
-### Verteilen
+### Hand out
 
-| Weg | Wann | Wie |
+| Way | When | How |
 |---|---|---|
-| Subagents | kurze Hilfsaufgaben, nur das Ergebnis zählt | im Orchestrator: „Lass den researcher klären, wie …“ |
-| Hintergrund-Agenten | Aufgaben, die ohne mich laufen können | `ai task "Teilaufgabe 2: …"` oder im AGENT-VIEW-Pane eintippen. Jeder bekommt automatisch einen Worktree. |
-| Worker-Panes | Aufgaben, bei denen ich mitreden will | Auftrag in AGENT 1 oder 2 einfügen, `Alt+2` wechselt ins Fenster |
-| Agent Teams (experimentell) | Agenten sollen sich untereinander abstimmen | „Spawn 3 teammates: …“. In tmux bekommt jeder ein eigenes Pane. Verbraucht viele Tokens. |
+| Subagents | short helper jobs where only the result matters | in the orchestrator: "Let the researcher find out how …" |
+| Background agents | tasks that can run without me | `ai task "Task 2: …"` or type it into the AGENT VIEW pane. Each one gets a worktree automatically. |
+| Worker panes | tasks where I want to have a say | paste the task into AGENT 1 or 2, `Alt+2` switches windows |
+| Agent teams (experimental) | agents should coordinate with each other | "Spawn 3 teammates: …". In tmux each one gets its own pane. Uses a lot of tokens. |
 
-Mein häufigster Start-Prompt:
+My most common starting prompt:
 
 ```text
-Plane das Feature in 2 unabhängige Teilaufgaben und schick beide als Hintergrund-Agenten los.
-Jeder Agent lässt seinen Branch vor dem Fertigmelden von Codex prüfen (ai review).
+Plan the feature as 2 independent tasks and send both off as background agents.
+Each agent has Codex review its branch (ai review) before reporting done.
 ```
 
-### Zuschauen
+### Watch
 
-In der AGENT VIEW sehe ich, wer arbeitet, wer eine Frage hat (gelb) und wer fertig ist (grün). Mit `Space` schaue ich kurz rein und kann antworten, mit `Enter` übernehme ich die Session, mit `←` geht es zurück. Berechtigungsfragen lassen sich nur in der Session selbst beantworten, also mit `→` hineinwechseln. Damit es weniger davon gibt, erlaube ich sichere Befehle in `settings.json`.
+The AGENT VIEW shows who's working, who has a question (yellow) and who's done (green). `Space` peeks in and lets me answer, `Enter` takes over the session, `←` goes back. Permission prompts can only be answered inside the session itself, so switch in with `→`. To get fewer of them, I allow safe commands in `settings.json`. For something nicer to look at there's `ai office`.
 
-Hintergrund-Agenten laufen weiter, wenn ich tmux oder das Terminal schließe. Ein Neustart von Windows beendet sie allerdings, danach setze ich sie in der Agent View fort. Wartet ein Agent auf mich, markiert tmux sein Fenster in der Statusleiste.
+Background agents keep running when I close tmux or the terminal. A Windows restart ends them, and I resume them from the agent view afterwards. When an agent waits for me, tmux marks its window in the status bar.
 
-### Prüfen
+### Review
 
 ```mermaid
 sequenceDiagram
-    participant C as Claude-Agent
-    participant X as Codex (Reviewer)
+    participant C as Claude agent
+    participant X as Codex (reviewer)
     participant O as Orchestrator
-    participant M as Ich
-    C->>C: implementieren, testen, committen
+    participant M as Me
+    C->>C: implement, test, commit
     C->>X: ai review
-    X-->>C: Blocker / Sollte / Kann + Urteil
-    C->>C: Blocker beheben (max. 2 Runden)
-    C->>O: Bericht inkl. Codex-Urteil
-    O->>M: code-reviewer + Codex-Review zusammengefasst
-    M->>M: Diff lesen, mergen
+    X-->>C: blockers / should / could + verdict
+    C->>C: fix blockers (max. 2 rounds)
+    C->>O: report incl. Codex verdict
+    O->>M: code-reviewer + Codex review summarized
+    M->>M: read the diff, merge
 ```
 
-Die Agenten machen das von sich aus. Nachprüfen kann ich jederzeit:
+The agents do this on their own. I can check any time:
 
 ```bash
-ai review                    # Codex prüft den aktuellen Branch
-ai review worktree-agent-1   # einen bestimmten Agenten-Branch
-ai review --all              # alle Agenten-Branches nacheinander
+ai review                    # Codex reviews the current branch
+ai review worktree-agent-1   # a specific agent branch
+ai review --all              # all agent branches, one after another
 ```
 
-Jedes Review landet in `.git/ai-reviews/<branch>.md`. Zum Schluss frage ich den Orchestrator:
+Every review is saved in `.git/ai-reviews/<branch>.md`. Its first line names the reviewed commit, and a MERGEN only counts for exactly that commit. The exit code says what happened: 0 = MERGEN, 2 = NACHARBEIT (rework), 1 = no valid review (error or timeout after 15 minutes). At the end I ask the orchestrator:
 
 ```text
-Lass code-reviewer alle Agenten-Branches prüfen und gleiche das mit den Codex-Reviews in
-.git/ai-reviews/ ab. Wo sind sich beide Modelle einig, wo widersprechen sie sich?
-Was kann ich mergen?
+Let code-reviewer check all agent branches and compare that with the Codex reviews in
+.git/ai-reviews/. Where do both models agree, where do they disagree?
+What can I merge?
 ```
 
-Für schnelle Rückfragen zwischendurch nehme ich das Pane CODEX REVIEWER mit `/review`. Die Agenten committen auf ihre eigenen Branches und öffnen bei Bedarf Draft-PRs. Mergen tue nur ich. Aufräumen: `ai clean`.
+For quick questions in between I use the CODEX REVIEWER pane with `/review`. Agents commit to their own branches and open draft PRs when needed. Only I merge. Cleaning up: `ai clean`.
 
-## Weiterarbeiten, wenn der Laptop schläft
+## Keep working while the laptop sleeps
 
-Lokale Agenten laufen in WSL auf meinem Laptop. Geht der in den Standby, frieren sie ein. Sie machen nach dem Aufwachen weiter, aber in der Zwischenzeit passiert nichts. Für Arbeit, die weiterlaufen soll, wenn ich weg bin, gibt es zwei Wege.
+Local agents run in WSL on my laptop. When it goes to standby, they freeze. They carry on after wake-up, but nothing happens in between. For work that should keep going while I'm away there are two options.
 
-Der erste ist die Cloud. `ai cloud "Auftrag"` startet einen Claude-Agenten auf den Servern von Anthropic, das geht auch mit Pro. Er klont das Repo von GitHub, arbeitet auf einem eigenen Branch, pusht und öffnet einen Draft-PR. Verfolgen kann ich ihn auf claude.ai/code oder in der Claude-App am Handy, und `claude --teleport` holt die Session zurück ins Terminal. Mit `ai cloud --codex "Auftrag"` läuft dasselbe bei OpenAI. Dafür lege ich einmal auf chatgpt.com/codex eine Cloud-Umgebung an und trage ihre ID als `AI_CODEX_ENV` in die `~/.bashrc` bzw. `~/.zshrc` ein. Das Ergebnis hole ich mit `codex apply <TASK_ID>`.
+The first is the cloud. `ai cloud "task"` starts a Claude agent on Anthropic's servers, which works with Pro too. It clones the repo from GitHub, works on its own branch, pushes and opens a draft PR. I can follow it on claude.ai/code or in the Claude app on my phone, and `claude --teleport` brings the session back into the terminal. `ai cloud --codex "task"` does the same at OpenAI. For that I create a cloud environment once on chatgpt.com/codex and put its ID into `~/.bashrc` or `~/.zshrc` as `AI_CODEX_ENV`. I fetch the result with `codex apply <TASK_ID>`.
 
-Die Cloud sieht nur, was auf GitHub liegt. `ai cloud` warnt deshalb, wenn es uncommittete Änderungen oder ungepushte Commits gibt. Cloud-Agenten verbrauchen dasselbe Kontingent wie lokale.
+The cloud only sees what's on GitHub. `ai cloud` warns about uncommitted changes or unpushed commits. Cloud agents use the same quota as local ones.
 
-Der zweite Weg ist, den Laptop wach zu halten. `ai awake` verhindert den Standby, solange der Befehl läuft, und ändert keine Einstellungen dauerhaft. Zuklappen schickt Windows trotzdem in den Standby. Wer am Netzteil zuklappen und weiterarbeiten will, stellt „Beim Zuklappen: Nichts unternehmen“ ein. Das Windows-Setup fragt danach und ändert die Einstellung nur für den Netzbetrieb.
+The second option is keeping the laptop awake. `ai awake` prevents standby while it runs and doesn't change any settings permanently. Closing the lid still puts Windows to sleep. If you want to close the lid on the charger and keep working, set "When I close the lid: Do nothing". The Windows setup asks about it and only changes the setting for plugged-in mode.
 
-In den Regeln steht außerdem: Sage ich dem Orchestrator, dass ich weggehe, schickt er lange Aufgaben selbst per `ai cloud` los. Wenn ich zurück bin, lasse ich die Branches wie gewohnt mit `ai review` von Codex prüfen.
+The rules also say: if I tell the orchestrator I'm leaving, it sends long tasks to the cloud with `ai cloud` itself. When I'm back, Codex reviews the branches with `ai review` as usual.
 
-| Lage | Was ich nehme |
+| Situation | What I use |
 |---|---|
-| Laptop bleibt offen und am Strom | lokale Agenten, optional `ai awake` |
-| Laptop am Netzteil zugeklappt | lokale Agenten mit der Zuklapp-Einstellung |
-| Laptop im Rucksack oder aus | `ai cloud` |
-| jede Nacht dasselbe, zum Beispiel ein Review | `/schedule` in Claude Code, das läuft als geplante Aufgabe in der Cloud |
+| laptop stays open and plugged in | local agents, optionally `ai awake` |
+| laptop closed on the charger | local agents with the lid setting |
+| laptop in the backpack or off | `ai cloud` |
+| the same thing every night, e.g. a review | `/schedule` in Claude Code, runs as a scheduled task in the cloud |
 
 ## Tests
 
-Was ich den Agenten sonst immer wieder sagen müsste, prüfen Tests. Bricht jemand eine Abmachung, egal ob ich, Claude oder Codex, wird ein Test rot. Auf GitHub laufen sie bei jedem Push.
+Anything I'd otherwise have to tell the agents over and over is checked by tests. If anyone breaks an agreement, me, Claude or Codex, a test goes red. On GitHub they run on every push.
 
 ```bash
-make test               # alles (gut 80 Tests)
-make test-unit          # Funktionen von bin/ai und die Wasserzeichen-Prüfung einzeln
-make test-integration   # echtes tmux-Cockpit und Setup-Skript in einer Sandbox
-make test-checks        # Einzelprüfungen: Regeln, Konfiguration, Doku, Dateiformate, Lint
+make test               # everything (150+ tests)
+make test-unit          # functions of bin/ai and the watermark check, one by one
+make test-integration   # real tmux cockpit and setup script in a sandbox
+make test-checks        # single checks: rules, config, docs, file formats, lint
 ```
 
-| Ebene | Was geprüft wird | Beispiele |
+| Level | What's checked | Examples |
 |---|---|---|
-| Unit (`tests/unit/`) | jede Funktion für sich, ohne tmux | Session-Namen, Argumentprüfung, Worktrees, `ai review`, Erkennung von Wasserzeichen |
-| Integration (`tests/integration/`) | das Zusammenspiel | Cockpit-Layout in tmux, Start der Worker, Verhalten ohne Ordner-Vertrauen, Setup mit Backups, zweiter Setup-Lauf, Skills |
-| Einzelprüfungen (`tests/checks/`) | feste Regeln und Konsistenz | keine Wasserzeichen in der Historie, neuester Stand, Codex-Review, englische Ordnernamen, README passt zum Code |
+| Unit (`tests/unit/`) | each function on its own, without tmux | session names, argument checks, worktrees, `ai review`, watermark detection |
+| Integration (`tests/integration/`) | how the parts work together | cockpit layout in tmux, starting the workers, the pixel office, behavior without folder trust, setup with backups, second setup run, skills |
+| Single checks (`tests/checks/`) | fixed rules and consistency | no watermarks in the history, latest state, Codex review, English folder names, README matches the code |
 
-Ob die echte Installation stimmt, prüft `ai doctor`: Programme, Logins, Links, Skills, Git-Einstellungen und ob ai-workflow auf dem neuesten Stand ist. Den ganzen Ablauf mit echten Agenten spiele ich mit `ai playground` und [docs/praxistest.md](docs/praxistest.md) durch.
+`ai doctor` checks whether the real installation is right: programs, logins, links, skills, git settings, Node.js and whether ai-workflow is up to date. I run the whole flow with real agents using `ai playground` and [docs/praxistest.md](docs/praxistest.md) (German).
 
-Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `claude`, `codex`, `apt-get`, `curl` und `sudo` sind Attrappen, die ihre Aufrufe nur protokollieren. Installiert wird nichts, Kontingent wird keins verbraucht.
+The tests run in a sandbox with their own `$HOME` and their own tmux server. `claude`, `codex`, `apt-get`, `curl` and `sudo` are stubs that only log their calls. Nothing gets installed and no quota is used.
 
-### Regeln, die automatisch durchgesetzt werden
+### Rules that are enforced automatically
 
-| Regel | Womit |
+| Rule | Enforced by |
 |---|---|
-| Keine KI-Wasserzeichen in Commits (`Co-Authored-By: Claude`, `Claude-Session`, „Generated with …“) | `attribution` in `settings.json`, Regel in `CLAUDE.md`, commit-msg-Hook in `.githooks/`, Test über die ganze Historie |
-| Immer auf dem neuesten Stand arbeiten | Regel in `CLAUDE.md`, `pull.rebase` und `fetch.prune` im Setup, Test |
-| Codex prüft, bevor etwas fertig ist | Regel in `CLAUDE.md`, `ai review` ist ohne Rückfrage erlaubt, Test |
-| Nichts löschen ohne meine Erlaubnis | `permissions.ask` in `settings.json` für rm, git clean, reset --hard, Branch-Löschen, Rebase und Ähnliches; Regel in `CLAUDE.md`; Test, dass keine allow-Regel das aushebelt und kein Agent ohne Rückfragen startet |
-| Englische Ordnernamen (`projects`) | Test über Doku und Skripte |
+| No AI watermarks in commits (`Co-Authored-By: Claude`, `Claude-Session`, "Generated with …") | `attribution` in `settings.json`, rule in `CLAUDE.md`, commit-msg hook in `.githooks/`, test over the whole history |
+| Author and committer is me, never an AI identity (otherwise GitHub lists the AI as a contributor) | pre-commit hook in `.githooks/`, author and committer check over the whole history |
+| Always work on the latest state | rule in `CLAUDE.md`, `pull.rebase` and `fetch.prune` in the setup, test |
+| Codex reviews before anything is done | rule in `CLAUDE.md`, `ai review` is allowed without asking, test |
+| Nothing gets deleted without my permission | `permissions.ask` in `settings.json` for rm, git clean, reset --hard, deleting branches, rebase and similar; rule in `CLAUDE.md`; test that no allow rule undermines it and no agent starts without prompts |
+| English folder names (`projects`) | test over docs and scripts |
 
-Claude Code startet seit Version 2.1.283 im Auto-Modus und beantwortet die meisten Rückfragen selbst. Die `ask`-Regeln gelten trotzdem: Löschen und Co. fragt immer mich, und `deny`-Regeln blockieren in jedem Modus ([Permission modes](https://code.claude.com/docs/en/permission-modes)). Wer bei jeder Dateiänderung gefragt werden will, setzt `"defaultMode": "default"` unter `permissions`.
+Since version 2.1.283 Claude Code starts in auto mode and answers most prompts itself. The `ask` rules still apply: deleting and the like always asks me, and `deny` rules block in every mode ([Permission modes](https://code.claude.com/docs/en/permission-modes)). If you want to be asked about every file change, set `"defaultMode": "default"` under `permissions`.
 
-Agenten dürfen außerdem keine Zugangsdaten lesen: `.env`, `~/.ssh`, `~/.aws`, das GitHub-Token in `~/.config/gh` und die Logins von Claude und Codex stehen auf `deny`.
+Agents also can't read credentials: `.env`, `~/.ssh`, `~/.aws`, the GitHub token in `~/.config/gh` and the Claude and Codex logins are on `deny`.
 
-Die Löschregel hat eine Grenze: Claude Code prüft den Befehlstext. Löscht ein Agent über einen Umweg, etwa ein Python-Skript, greift die Rückfrage nicht. Dafür steht die Regel zusätzlich in `CLAUDE.md`, und die Agenten arbeiten in eigenen Worktrees, sodass dein Hauptordner unberührt bleibt.
+The delete rule has a limit: Claude Code checks the command text. If an agent deletes through a detour, say a Python script, the prompt doesn't trigger. That's why the rule is also in `CLAUDE.md`, and agents work in their own worktrees, so your main folder stays untouched.
 
-Für die Wasserzeichen reicht die Einstellung allein nicht, Claude hält sich laut einigen Berichten nicht immer daran. Der Hook lehnt solche Commits deshalb einfach ab. Nach `setup/02-wsl.sh` ist er aktiv, sonst mit `make hooks`.
+For watermarks the setting alone isn't enough, some reports say Claude doesn't always follow it. The hook simply rejects such commits. After `setup/02-wsl.sh` it's active, otherwise run `make hooks`.
 
-## Spickzettel
+## Cheat sheet
 
-| Befehl | Wirkung |
+| Command | Effect |
 |---|---|
-| `ai` | Cockpit im aktuellen Repo (2 Worker) |
-| `ai -n 3` / `ai -c 1` / `ai ~/projects/x` | mehr Claude-Worker / zusätzlich ein Codex-Worker / anderes Verzeichnis |
-| `ai task "…"` | Claude-Hintergrund-Agent losschicken |
-| `ai cloud "…"` / `ai cloud --codex "…"` | Agent in der Cloud, läuft weiter, wenn der Laptop schläft |
-| `ai awake` | Windows wach halten, solange lokale Agenten arbeiten |
-| `ai review [branch]` / `ai review --all` | Codex prüft einen oder alle Agenten-Branches, Ergebnis in `.git/ai-reviews/` |
-| `ai list` | Agent View im Vollbild |
-| `ai init` | Projekt vorbereiten (`.worktreeinclude`) |
-| `ai doctor` | prüfen, ob die Installation vollständig ist |
-| `ai playground` | Übungsprojekt für den Praxistest anlegen |
-| `ai stop` | Cockpit schließen, Hintergrund-Agenten laufen weiter |
-| `ai clean` | verwaiste Worktrees aufräumen |
-| `ai help` | alle Befehle anzeigen |
+| `ai` | cockpit in the current repo (2 workers) |
+| `ai -n 3` / `ai -c 1` / `ai ~/projects/x` | more Claude workers / plus one Codex worker / other directory |
+| `ai task "…"` | send off a Claude background agent |
+| `ai cloud "…"` / `ai cloud --codex "…"` | agent in the cloud, keeps going while the laptop sleeps |
+| `ai awake` | keep Windows awake while local agents work |
+| `ai review [branch]` / `ai review --all` | Codex reviews one or all agent branches, result in `.git/ai-reviews/` |
+| `ai list` | agent view in full screen |
+| `ai office` | pixel office: agents as characters in the browser |
+| `ai init` | prepare a project (`.worktreeinclude`) |
+| `ai doctor` | check whether the installation is complete |
+| `ai playground` | create the practice project for the hands-on test |
+| `ai stop` | close the cockpit, background agents keep running |
+| `ai clean` | clean up orphaned worktrees |
+| `ai help` | show all commands |
 
-| Taste | Wirkung |
+| Key | Effect |
 |---|---|
-| `Alt+←↑→↓` | Pane wechseln |
-| `Alt+1` / `Alt+2` | Fenster lead / agents |
-| `Alt+z` | Pane maximieren und zurück |
-| `Ctrl+b`, dann `S` | in alle Panes gleichzeitig tippen |
-| `Ctrl+b`, dann `d` | Cockpit verlassen, alles läuft weiter |
-| `Shift+Tab` (in Claude) | Modus wechseln: Manual, Auto-Edit, Plan |
-| `Esc` (in Claude) | Agent unterbrechen und umlenken |
+| `Alt+←↑→↓` | switch pane |
+| `Alt+1` / `Alt+2` | window lead / agents |
+| `Alt+z` | maximize pane and back |
+| `Ctrl+b`, then `S` | type into all panes at once |
+| `Ctrl+b`, then `d` | leave the cockpit, everything keeps running |
+| `Shift+Tab` (in Claude) | switch mode: manual, auto-edit, plan |
+| `Esc` (in Claude) | interrupt and redirect the agent |
 
-Mehr in [docs/spickzettel.md](docs/spickzettel.md). Für den ersten echten Durchlauf gibt es [docs/praxistest.md](docs/praxistest.md).
+More in [docs/spickzettel.md](docs/spickzettel.md) (German). For the first real run there's [docs/praxistest.md](docs/praxistest.md) (German).
 
-## Was sich bewährt hat
+## What the hands-on test showed
 
-1. Ein Agent, ein Auftrag, eigene Dateien. Ich teile die Arbeit nach Dateien auf, nicht nach Feature-Namen. Zwei Agenten im selben Modul geben spätestens beim Merge Konflikte.
-2. Jeder Auftrag hat eine Definition of Done, zum Beispiel: fertig, wenn `npm test` grün ist und der Endpoint 200 liefert.
-3. Erst planen, dann bauen. Der Plan-Modus spart mehr Zeit, als er kostet.
-4. Jeder Auftrag endet mit Tests oder Linter. „Sollte passen“ zählt nicht.
-5. Was Claude baut, prüft Codex, bevor es als fertig gilt.
-6. Ich merge nichts, dessen Diff ich nicht gelesen habe.
-7. Drei gute Agenten bringen mehr als acht halbe. Ab vier oder fünf parallelen Sessions komme ich mit dem Review nicht mehr hinterher.
-8. Wenn sich ein Agent wiederholt, lasse ich ihn zusammenfassen, mache `/clear` und starte mit der Zusammenfassung neu. Was dauerhaft gelten soll, kommt in `CLAUDE.md` bzw. `AGENTS.md`.
-9. Oft committen. Ein Commit ist ein Checkpoint, und Uncommittetes ist weg, wenn ein Worktree aufgeräumt wird.
+I ran the whole flow in December 2026 with `ai playground`: two Claude agents, one function each, Codex as reviewer.
 
-### Welches Werkzeug wann
+- Over three rounds Codex found three real Unicode bugs Claude had missed: decomposed umlauts (NFD), combining marks that split words ("İstanbul" turned into "i" and "stanbul"), and Hindi words with vowel signs. A second model as reviewer pays off.
+- One agent reported "MERGEN in round two", but the Codex log only had round one. Since then every review names the reviewed commit in its first line, and a MERGEN only counts for exactly that commit.
+- `codex exec` hung for 17 minutes because without a terminal it waited for standard input. `ai review` now gives Codex `/dev/null` as input and stops after 15 minutes.
+- Merge order matters. Codex runs all tests on each branch. If the other agent's work is missing on a branch, the tests are red and the verdict is NACHARBEIT, even though the branch itself is fine. Fix: merge one branch first, rebase the other onto it and review again.
+- The quota is shared. During the test Codex was also busy with work on my website and ended at 8% of the 5-hour window. I'm still measuring what one round costs on its own.
+- In my zsh `grep` is an alias for `ripgrep`. For commands I pass on, I use `command grep`.
 
-| Situation | Werkzeug |
+## What has worked for me
+
+1. One agent, one task, its own files. I split work by files, not by feature names. Two agents in the same module will conflict at merge time at the latest.
+2. Every task has a definition of done, for example: done when `npm test` is green and the endpoint returns 200.
+3. Plan first, then build. Plan mode saves more time than it costs.
+4. Every task ends with tests or a linter. "Should be fine" doesn't count.
+5. Whatever Claude builds, Codex reviews before it counts as done.
+6. I don't merge anything whose diff I haven't read.
+7. Three good agents get more done than eight half-hearted ones. From four or five parallel sessions on, I can't keep up with reviewing.
+8. When an agent starts repeating itself, I let it summarize, run `/clear` and restart with the summary. Whatever should stick goes into `CLAUDE.md` or `AGENTS.md`.
+9. Commit often. A commit is a checkpoint, and uncommitted work is gone when a worktree gets cleaned up.
+
+### Which tool when
+
+| Situation | Tool |
 |---|---|
-| kurze Frage oder Prüfung mitten in der Arbeit | Subagent (`researcher`, `code-reviewer`) |
-| unabhängige Aufgabe, ich muss nicht zuschauen | Hintergrund-Agent (`ai task`, Agent View) |
-| Aufgabe, bei der ich mitreden will | Worker-Pane |
-| Zweitmeinung vor dem Merge | `ai review` (Codex) und `code-reviewer` (Claude) |
-| Claude-Kontingent ist leer, die Arbeit muss weitergehen | Codex-Worker (`ai -c 1`) |
-| soll laufen, auch wenn der Laptop schläft oder aus ist | `ai cloud`, bei Wiederholung `/schedule` |
-| in Skripten oder CI | `claude -p "…"` bzw. `codex exec "…"` |
+| quick question or check in the middle of work | subagent (`researcher`, `code-reviewer`) |
+| independent task, I don't need to watch | background agent (`ai task`, agent view) |
+| task where I want to have a say | worker pane |
+| second opinion before merging | `ai review` (Codex) and `code-reviewer` (Claude) |
+| Claude quota is empty, work has to go on | Codex worker (`ai -c 1`) |
+| should keep running while the laptop sleeps or is off | `ai cloud`, for repeated jobs `/schedule` |
+| in scripts or CI | `claude -p "…"` or `codex exec "…"` |
 
-### Kontingent
+### Quota
 
-Jeder Agent zieht sein eigenes Kontingent. Mit Claude Pro und ChatGPT Pro fahre ich gut mit Orchestrator, zwei Claude-Workern und Codex als Reviewer. Die Claude-Subagents laufen auf Sonnet (festgelegt in `config/agents/*.md`), Opus bleibt dem Orchestrator. Die Reviews laufen über ChatGPT Pro und kosten kein Claude-Kontingent. Agent Teams verbrauchen viel, die nehme ich nur gezielt für Reviews und Recherche.
+Every agent draws on its own quota. With Claude Pro and ChatGPT Pro, an orchestrator, two Claude workers and Codex as reviewer works well for me. The Claude subagents run on Sonnet (set in `config/agents/*.md`), Opus stays with the orchestrator. Reviews run on ChatGPT Pro and cost no Claude quota. Agent teams use a lot, so I only use them for reviews and research.
 
-## Aufbau des Repos
+## Repo layout
 
 ```
 ai-workflow/
-├── README.md
-├── bin/ai                  Cockpit (tmux)
+├── README.md               English
+├── README.de.md            German
+├── bin/ai                  cockpit (tmux)
 ├── config/
-│   ├── CLAUDE.md           Regeln für Claude und Codex
-│   ├── settings.json       Claude-Code-Einstellungen
+│   ├── CLAUDE.md           rules for Claude and Codex (German)
+│   ├── settings.json       Claude Code settings
 │   ├── tmux.conf
 │   ├── worktreeinclude.example
-│   └── agents/             eigene Subagents
+│   └── agents/             my own subagents
 │       ├── code-reviewer.md
 │       ├── researcher.md
 │       └── test-writer.md
-├── docs/spickzettel.md
-├── scripts/check-no-ai-attribution.sh   Wasserzeichen-Prüfung (Hook, Tests, CI)
-├── .githooks/commit-msg    lehnt Commits mit KI-Attribution ab
+├── docs/                   cheat sheet and hands-on test (German)
+├── ideas/                  ideas for next projects
+├── scripts/check-no-ai-attribution.sh   watermark check (hooks, tests, CI)
+├── .githooks/commit-msg    rejects commits with AI attribution
+├── .githooks/pre-commit    rejects commits with an AI as author
 ├── tests/                  unit/, integration/, checks/ (bats)
 ├── Makefile                make test
 └── setup/
-    ├── 01-windows.ps1      WSL2, Terminal, Schrift
-    └── 02-wsl.sh           Pakete, Claude Code, Codex, Skills, Symlinks
+    ├── 01-windows.ps1      WSL2, terminal, font
+    └── 02-wsl.sh           packages, Node.js, Claude Code, Codex, skills, symlinks
 ```
 
-## Quellen und Anregungen
+## Ideas
 
-Doku: [Claude Code Quickstart](https://code.claude.com/docs/en/quickstart), [Agent View](https://code.claude.com/docs/en/agent-view), [Worktrees](https://code.claude.com/docs/en/worktrees), [Subagents](https://code.claude.com/docs/en/sub-agents), [Agent Teams](https://code.claude.com/docs/en/agent-teams), [Codex CLI](https://github.com/openai/codex).
+- [ideas/office-mode.md](ideas/office-mode.md): Claude workers and the Codex reviewer working together, visibly, in the pixel office.
+- [ideas/sap-mcp-server/](ideas/sap-mcp-server/README.md): an MCP server that connects Claude and Codex to ABAP Cloud and RAP.
 
-Aus Blogposts übernommen (Stand Dezember 2026):
+## Sources and inspiration
 
-- Mehr als drei bis fünf parallele Agenten lohnen sich kaum, weil dann das Review bremst. Zum Einstieg zwei bis drei. ([opencomputer.dev](https://opencomputer.dev/blog/claude-code-parallel-agents-worktrees/), [MindStudio](https://www.mindstudio.ai/blog/claude-code-operator-pattern-parallel-terminals))
-- `.worktreeinclude` für `.env` und Co., Abhängigkeiten in jedem Worktree neu installieren. ([opencomputer.dev](https://opencomputer.dev/blog/claude-code-parallel-agents-worktrees/))
-- `worktree.baseRef: "head"`, damit Worker auf meinem aktuellen Branch aufbauen statt auf `main`, und `isolation: worktree` für Subagents, die Dateien ändern. ([frr.dev](https://www.frr.dev/posts/claude-code-worktrees-parallel-agents-tips/))
-- In der Agent View lassen sich Berechtigungen nur in der Session selbst beantworten, und Sessions überstehen keinen Neustart. ([Herdbell](https://herdbell.com/blog/claude-code-agent-view))
-- Für Hintergrundarbeit je nach Zweck Agent View, `-p`, `/loop` oder Routines. ([wmedia.es](https://wmedia.es/en/tips/claude-code-background-agents-map))
-- Claude und Codex gegenseitig prüfen lassen. ([DEV Community](https://dev.to/bokuwalily/swarming-claude-code-and-codex-in-parallel-running-multiple-agents-at-once-with-tmux-and-git-1fej))
-- Attribution abschalten und per Hook absichern. ([wmedia.es](https://wmedia.es/en/tips/claude-code-remove-co-authored-by-claude))
+Docs: [Claude Code quickstart](https://code.claude.com/docs/en/quickstart), [Agent view](https://code.claude.com/docs/en/agent-view), [Worktrees](https://code.claude.com/docs/en/worktrees), [Subagents](https://code.claude.com/docs/en/sub-agents), [Agent teams](https://code.claude.com/docs/en/agent-teams), [Codex CLI](https://github.com/openai/codex).
+
+Taken from blog posts (as of December 2026):
+
+- More than three to five parallel agents rarely pays off, because reviewing becomes the bottleneck. Start with two or three. ([opencomputer.dev](https://opencomputer.dev/blog/claude-code-parallel-agents-worktrees/), [MindStudio](https://www.mindstudio.ai/blog/claude-code-operator-pattern-parallel-terminals))
+- `.worktreeinclude` for `.env` and co., reinstall dependencies in every worktree. ([opencomputer.dev](https://opencomputer.dev/blog/claude-code-parallel-agents-worktrees/))
+- `worktree.baseRef: "head"` so workers build on my current branch instead of `main`, and `isolation: worktree` for subagents that change files. ([frr.dev](https://www.frr.dev/posts/claude-code-worktrees-parallel-agents-tips/))
+- In the agent view, permissions can only be answered inside the session, and sessions don't survive a restart. ([Herdbell](https://herdbell.com/blog/claude-code-agent-view))
+- Depending on the job, use the agent view, `-p`, `/loop` or routines for background work. ([wmedia.es](https://wmedia.es/en/tips/claude-code-background-agents-map))
+- Let Claude and Codex check each other. ([DEV Community](https://dev.to/bokuwalily/swarming-claude-code-and-codex-in-parallel-running-multiple-agents-at-once-with-tmux-and-git-1fej))
+- Agents as characters in a pixel office. ([Pixel Agents](https://github.com/pablodelucca/pixel-agents))
+- Turn off attribution and back it up with a hook. ([wmedia.es](https://wmedia.es/en/tips/claude-code-remove-co-authored-by-claude))

@@ -55,6 +55,8 @@
   Vorher in einem Satz sagen, *was genau* betroffen ist und ob es sich rückgängig machen lässt,
   dann auf ein klares Ja warten. Ein Ja gilt nur für diesen einen Schritt. Im Zweifel: verschieben
   statt löschen (z. B. nach `_to_delete/`), damit nichts verloren geht.
+- **GitHub-Repos sind zweisprachig, Englisch zuerst:** `README.md` auf Englisch, dazu eine deutsche
+  Fassung `README.de.md`, oben in beiden ein Sprachumschalter. Ändert sich eine, wird die andere mitgezogen.
 - **Tests vor dem Fertigmelden:** `make test` (bzw. die Tests des Projekts) muss grün sein.
 
 ## Schreibstil: wie ein Mensch, nicht wie eine KI
