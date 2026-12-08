@@ -10,6 +10,7 @@
 #    ai review [branch] [basis]     Codex prüft einen Branch (Standard: aktueller)
 #    ai review --all [basis]        Codex prüft alle Agenten-Branches nacheinander
 #    ai list                        Agenten-Übersicht (Agent View)
+#    ai office [verzeichnis]        Pixel-Büro: Agenten als Figuren im Browser (Pixel Agents)
 #    ai stop [verzeichnis]          Cockpit-Session beenden
 #    ai clean                       Verwaiste Worktrees aufräumen
 #    ai init                        Projekt vorbereiten (.worktreeinclude)
@@ -336,6 +337,49 @@ cmd_review() {
   review_one "$branch" "${2:-$(default_base)}"
 }
 
+# --- ai office ------------------------------------------------------
+# Startet Pixel Agents (github.com/pablodelucca/pixel-agents): jeder Claude-Agent
+# wird zur Figur in einem Pixel-Büro im Browser. Nur zuschauen (--no-terminal),
+# Version fest, damit nicht ungeprüft eine neue Fassung läuft.
+OFFICE_VERSION="${AI_OFFICE_VERSION:-1.6.0}"
+OFFICE_PORT="${AI_OFFICE_PORT:-3100}"
+
+linux_npx() {
+  # npx aus Windows (/mnt/c/...) startet das Büro unter Windows; die Hooks landen dann
+  # in den falschen Claude-Einstellungen und das Büro sieht die WSL-Agenten nie.
+  local where; where="$(command -v npx 2>/dev/null || true)"
+  case "$where" in
+    "") die "Node.js fehlt in Ubuntu. Installieren: bash $REPO_DIR/setup/02-wsl.sh (oder siehe README)" ;;
+    /mnt/*) die "npx kommt aus Windows ($where). Node.js in Ubuntu installieren: bash $REPO_DIR/setup/02-wsl.sh" ;;
+  esac
+  printf '%s' "$where"
+}
+
+cmd_office() {
+  local dir="${1:-$PWD}" npx s cmd
+  [ -d "$dir" ] || die "Verzeichnis nicht gefunden: $dir"
+  dir="$(cd "$dir" && pwd)"
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    dir="$(git -C "$dir" rev-parse --show-toplevel)"
+  fi
+  npx="$(linux_npx)"
+  cmd="cd $(printf '%q' "$dir") && $(printf '%q' "$npx") -y pixel-agents@$OFFICE_VERSION --port $OFFICE_PORT --no-terminal"
+  s="$(session_name "$dir")"
+  if tmux has-session -t "=$s" 2>/dev/null; then
+    if tmux list-windows -t "=$s" -F '#W' | grep -qx office; then
+      info "Das Büro läuft schon im Fenster 'office' von '$s'."
+    else
+      tmux new-window -d -t "=$s" -n office "$cmd"
+      info "Büro gestartet im Fenster 'office' von '$s'."
+    fi
+    info "Link mit ?token=… steht im Fenster 'office' (Ctrl+b, w). Beim ersten Mal im Browser die Hooks bestätigen."
+    return 0
+  fi
+  info "Kein Cockpit für $dir aktiv – das Büro läuft in diesem Terminal (Ctrl+C beendet es)."
+  [ -n "${AI_NO_ATTACH:-}" ] && { echo "$cmd"; return 0; }
+  exec bash -c "$cmd"
+}
+
 cmd_init() {
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "Kein git-Repo."
   local root; root="$(git rev-parse --show-toplevel)"
@@ -388,6 +432,15 @@ cmd_doctor() {
   if command -v claude >/dev/null 2>&1; then
     doc_ok "Claude Code $(claude --version 2>/dev/null | head -1)"
   fi
+  local node_path node_major
+  node_path="$(command -v node 2>/dev/null || true)"
+  case "$node_path" in
+    "") doc_warn "Node.js fehlt in Ubuntu (nötig für ai office)" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen" ;;
+    /mnt/*) doc_warn "Node.js kommt aus Windows ($node_path), ai office würde unter Windows laufen" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen" ;;
+    *) node_major="$(node -v 2>/dev/null | sed 's/^v//; s/\..*//')"
+       if [ "${node_major:-0}" -ge 20 ] 2>/dev/null; then doc_ok "Node.js $(node -v)"
+       else doc_warn "Node.js $(node -v 2>/dev/null) ist zu alt (ai office braucht 20+)" "bash $REPO_DIR/setup/02-wsl.sh erneut ausführen"; fi ;;
+  esac
   if command -v gh >/dev/null 2>&1; then
     if gh auth status >/dev/null 2>&1; then doc_ok "GitHub CLI angemeldet"
     else doc_fail "GitHub CLI nicht angemeldet" "gh auth login"; fi
@@ -581,6 +634,7 @@ main() {
     clean)       shift; cmd_clean ;;
     doctor)      shift; cmd_doctor ;;
     playground)  shift; cmd_playground "$@" ;;
+    office)      shift; need tmux; cmd_office "$@" ;;
     help|-h|--help) usage ;;
     *)           cmd_start "$@" ;;
   esac

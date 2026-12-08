@@ -106,6 +106,25 @@ else
   fi
 fi
 
+# --- 2a. Node.js (für ai office und als npm-Plan-B für Codex) --------
+# Ohne Linux-Node greift WSL auf das Node aus Windows zurück (/mnt/c/...). Dann läuft
+# z. B. das Pixel-Büro unter Windows und sieht die Agenten in WSL nicht.
+step "Node.js"
+node_major() { node -v 2>/dev/null | sed 's/^v//; s/\..*//'; }
+if have node && [ "$(node_major)" -ge 20 ] 2>/dev/null; then
+  ok "Node.js $(node -v) ist bereits installiert"
+else
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null 2>&1 \
+    && sudo apt-get install -y -qq nodejs >/dev/null 2>&1 || true
+  hash -r
+  if have node && [ "$(node_major)" -ge 20 ] 2>/dev/null; then
+    ok "Node.js $(node -v) installiert"
+  else
+    warn "Node.js 20+ konnte nicht installiert werden (nur für ai office nötig) – siehe https://nodejs.org"
+    FAILED+=("Node.js")
+  fi
+fi
+
 # --- 2b. OpenAI Codex CLI (ChatGPT Pro) ------------------------------
 step "Codex CLI"
 if have codex; then

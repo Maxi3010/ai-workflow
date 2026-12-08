@@ -159,3 +159,48 @@ teardown() { sandbox_teardown; }
   "$AI" "$SANDBOX/shop"
   [ "$(tmux list-panes -t ai-shop:lead | wc -l)" -eq 4 ]
 }
+
+# --- ai office (Pixel-Büro) ---------------------------------------------
+
+office_stub() {
+  # npx-Attrappe, die wie der echte Server weiterläuft, bis tmux sie beendet
+  printf '#!/usr/bin/env bash\necho "npx $*" >> "$CALLS"\nsleep 30\n' > "$STUBS/npx"
+  chmod +x "$STUBS/npx"
+}
+
+@test "office: startet Pixel Agents im eigenen Fenster des Cockpits, nur zum Zuschauen" {
+  office_stub
+  "$AI" "$SANDBOX/shop"
+  run "$AI" office "$SANDBOX/shop"
+  [ "$status" -eq 0 ]
+  tmux list-windows -t ai-shop -F '#W' | grep -qx office
+  wait_for_call "npx -y pixel-agents@"
+  grep -q -- "--no-terminal" "$CALLS"
+  grep -q -- "--port 3100" "$CALLS"
+}
+
+@test "office: zweiter Aufruf öffnet kein zweites Büro" {
+  office_stub
+  "$AI" "$SANDBOX/shop"
+  "$AI" office "$SANDBOX/shop"
+  run "$AI" office "$SANDBOX/shop"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"läuft schon"* ]]
+  [ "$(tmux list-windows -t ai-shop -F '#W' | grep -cx office)" -eq 1 ]
+}
+
+@test "office: ohne Cockpit läuft das Büro im aktuellen Terminal" {
+  office_stub
+  run "$AI" office "$SANDBOX/shop"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pixel-agents@"*"--no-terminal"* ]]
+}
+
+@test "office: bricht ab, wenn Node.js in Ubuntu fehlt" {
+  # PATH ohne npx: nur Stubs und die Systemprogramme, die bin/ai braucht
+  local bin="$SANDBOX/bin"; mkdir -p "$bin"
+  for t in bash git tmux dirname readlink basename sed grep cat; do ln -sf "$(command -v $t)" "$bin/$t"; done
+  run env PATH="$bin" "$AI" office "$SANDBOX/shop"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Node.js fehlt"* ]]
+}
