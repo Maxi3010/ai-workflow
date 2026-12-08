@@ -57,6 +57,7 @@
   statt löschen (z. B. nach `_to_delete/`), damit nichts verloren geht.
 - **GitHub-Repos sind zweisprachig, Englisch zuerst:** `README.md` auf Englisch, dazu eine deutsche
   Fassung `README.de.md`, oben in beiden ein Sprachumschalter. Ändert sich eine, wird die andere mitgezogen.
+  Prüfen mit `scripts/repo-standard.sh check`, Details in `docs/repo-standard.md` von ai-workflow.
 - **Tests vor dem Fertigmelden:** `make test` (bzw. die Tests des Projekts) muss grün sein.
 
 ## Schreibstil: wie ein Mensch, nicht wie eine KI

@@ -370,6 +370,8 @@ ai-workflow/
 - [ideas/office-mode.md](ideas/office-mode.md): Claude-Worker und Codex-Reviewer arbeiten sichtbar zusammen im Pixel-Büro.
 - [ideas/sap-mcp-server/](ideas/sap-mcp-server/README.md): ein MCP-Server, der Claude und Codex an ABAP Cloud und RAP anbindet.
 
+Alle meine Repos folgen demselben Doku-Standard: Englisch zuerst, Deutsch als zweite Sprache. Details und ein Prüfskript in [docs/repo-standard.md](docs/repo-standard.md) (Englisch).
+
 ## Quellen und Anregungen
 
 Doku: [Claude Code Quickstart](https://code.claude.com/docs/en/quickstart), [Agent View](https://code.claude.com/docs/en/agent-view), [Worktrees](https://code.claude.com/docs/en/worktrees), [Subagents](https://code.claude.com/docs/en/sub-agents), [Agent Teams](https://code.claude.com/docs/en/agent-teams), [Codex CLI](https://github.com/openai/codex).
