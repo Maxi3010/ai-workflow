@@ -54,11 +54,15 @@
       "Bash(git filter-branch *)",
       "Bash(gh repo delete *)",
       "Bash(gh release delete *)",
-      "Bash(claude rm *)"
+      "Bash(claude rm *)",
+      "Bash(git push *)",
+      "Bash(git * push *)",
+      "Bash(git * push)"
     ],
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
       "Read(./secrets/**)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",

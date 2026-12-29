@@ -58,7 +58,14 @@ load ../helpers
 @test "Regel: Force-Push und .env-Lesen sind verboten" {
   run jq -r '.permissions.deny[]' "$REPO_ROOT/config/settings.json"
   [[ "$output" == *"Bash(git push --force *)"* ]]
-  [[ "$output" == *"Read(./.env)"* ]]
+  grep -qxF 'Read(.env)' <<<"$output"
+  grep -qxF 'Read(.env.*)' <<<"$output"
+  grep -qxF 'Read(!.env.example)' <<<"$output"
+  local ask
+  ask="$(jq -r '.permissions.ask[]' "$REPO_ROOT/config/settings.json")"
+  for rule in 'Bash(git push *)' 'Bash(git * push *)' 'Bash(git * push)'; do
+    grep -qxF "$rule" <<<"$ask" || { echo "missing push approval: $rule"; return 1; }
+  done
 }
 
 # --- Englische Namen ----------------------------------------------------
@@ -234,7 +241,7 @@ DESTRUCTIVE_RULES=(
 @test "Regel: Agenten dürfen keine Zugangsdaten lesen (SSH, AWS, GitHub-Token, Logins)" {
   local deny rule
   deny="$(jq -r '.permissions.deny[]' "$REPO_ROOT/config/settings.json")"
-  for rule in "Read(./.env)" "Read(~/.ssh/**)" "Read(~/.aws/**)" "Read(~/.config/gh/**)" \
+  for rule in "Read(.env)" "Read(.env.*)" "Read(!.env.example)" "Read(~/.ssh/**)" "Read(~/.aws/**)" "Read(~/.config/gh/**)" \
               "Read(~/.claude/.credentials.json)" "Read(~/.codex/auth.json)"; do
     grep -qxF "$rule" <<<"$deny" || { echo "fehlt in permissions.deny: $rule"; return 1; }
   done

@@ -13,9 +13,8 @@
 - Gib jedem Agenten einen klaren, abgeschlossenen Auftrag: Ziel, betroffene Dateien,
   Definition of Done, wie das Ergebnis geprüft wird.
 - Zwei Agenten dürfen nie dieselbe Datei bearbeiten. Schneide die Arbeit nach Dateien/Modulen.
-- Kontingent: Claude Pro (knapp) + ChatGPT Pro (großzügig). Claude orchestriert und baut,
-  Codex ist der unabhängige Reviewer. Höchstens 2 Claude-Agenten gleichzeitig,
-  für Routinearbeit Sonnet statt Opus.
+- Dot koordiniert Ziele, Aufgaben und Akzeptanzkriterien. Claude Code implementiert und darf innerhalb eines Auftrags Teilaufgaben delegieren. Codex prüft unabhängig; Maximilian entscheidet über den Merge.
+- Claude Code ausschließlich über das bestehende Abo nutzen. Keine kostenpflichtige API oder Zusatznutzung ohne ausdrückliche Freigabe. Höchstens 2 Claude-Agenten gleichzeitig; für Routinearbeit Sonnet statt Opus.
 
 ## Wenn ich weg bin
 - Sagt Maximilian, dass er weggeht, den Laptop zuklappt oder etwas über Nacht laufen soll:
@@ -74,6 +73,13 @@ Gilt für alles, was Menschen lesen: README, Doku, PR-Beschreibungen, Commit-Tex
 - Lieber mit meiner Stimme: knapp, sachlich, ab und zu umgangssprachlich – so wie ich schreibe.
 
 ## Arbeitsweise
+- Kleine Entscheidungen selbst treffen und kurz berichten. Bei riskanten, irreversiblen oder unklaren Änderungen vorher fragen.
+- Fragen beantworten, ohne Dateien zu verändern. Zusatzprobleme außerhalb des Auftrags melden, nicht eigenmächtig beheben.
+- Vor Abschluss alle Anforderungen prüfen. Tests niemals löschen, überspringen oder abschwächen, um ein grünes Ergebnis zu erhalten.
+- Bei zwei erfolglosen Reparaturversuchen stoppen und Ursache sowie nächste Schritte erklären.
+- Bei unklaren APIs oder Bibliotheken zuerst die aktuelle offizielle Dokumentation prüfen.
+- Wiederkehrende Korrekturen als Regel vorschlagen; erst nach Zustimmung speichern.
+- Gemeinsame Projektregeln stehen in AGENTS.md; eine kleine CLAUDE.md verweist darauf. Claude- und Codex-spezifische Regeln bleiben getrennt.
 - Erst lesen und verstehen, dann ändern. Bei Unklarheit lieber eine kurze Rückfrage.
 - Kleine, überprüfbare Schritte. Nach jeder Änderung: Tests/Linter laufen lassen, wenn vorhanden.
 - Keine Secrets in Code, Logs oder Commits. `.env` niemals lesen oder committen.
