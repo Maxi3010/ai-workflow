@@ -2,41 +2,49 @@
 
 [English](README.md) · **Deutsch**
 
-Mein Setup für Softwareentwicklung mit KI-Agenten auf Windows mit WSL2. Claude Code plant und verteilt die Arbeit, mehrere Agenten laufen parallel in tmux, und OpenAI Codex prüft alles, bevor ich es merge.
+Mein Setup für Softwareentwicklung mit KI-Agenten auf Windows mit WSL2. Dot koordiniert die Arbeit, Claude Code setzt sie in getrennten Worktrees um, und Codex prüft die Änderungen unabhängig, bevor ich über das Mergen entscheide.
 
 Ich bin Maximilian und entwickle hauptsächlich im SAP-Umfeld (ABAP, SAP BTP, S/4HANA Cloud, CAP). Mit diesem Repo baue ich das Setup auf einem neuen Rechner in etwa 15 Minuten wieder auf.
 
 ## Wie es funktioniert
 
-Eine Claude-Code-Session ist der Orchestrator. Ihr beschreibe ich, was ich will. Sie liest sich in den Code ein, macht einen Plan und teilt die Arbeit in unabhängige Teilaufgaben auf. Jede Teilaufgabe übernimmt ein eigener Agent in einem eigenen git-Worktree, also mit eigener Kopie der Dateien und eigenem Branch. So überschreiben sich die Agenten nichts gegenseitig.
+Dot ist mein primärer Orchestrator. Ich beschreibe Ziel und Rahmenbedingungen; Dot plant, grenzt unabhängige Aufgaben ab und übergibt die Umsetzung an Claude Code. Jeder Worker erhält einen eigenen Git-Worktree und Branch, damit weder andere Worker noch mein Haupt-Checkout überschrieben werden. Ich lasse höchstens zwei Claude-Worker gleichzeitig arbeiten.
 
-Bevor ein Agent „fertig“ meldet, schaut Codex über seinen Branch. Codex ist ein anderes Modell von einem anderen Anbieter und übersieht andere Dinge als Claude. Was Codex als Blocker markiert, bessert der Agent nach. Am Ende lese ich den Diff und merge selbst.
-
-Am meisten Zeit kostet mich inzwischen, gute Aufträge zu schreiben und Ergebnisse zu prüfen. Getippt wird kaum noch.
+Codex prüft die Umsetzung, Tests und den konkreten Commit unabhängig. Der Builder behebt Blocker, testet erneut und lässt den neuen Commit noch einmal prüfen. Dot fasst überprüfte Ergebnisse und verbleibende Risiken zusammen. Ich lese den Diff und entscheide ausdrücklich, ob gemergt wird. Ein Draft-PR, grüne Tests oder ein positives Review lösen keinen automatischen Merge aus.
 
 ```mermaid
 flowchart LR
-    Ich([Ich]) -->|Ziel, Kontext, Entscheidungen| O[Orchestrator<br/>Claude Code]
-    O -->|Plan + Teilaufträge| A1[Claude-Agent 1<br/>worktree agent-1]
-    O --> A2[Claude-Agent 2<br/>worktree agent-2]
-    O -.->|Recherche / Tests| S[Subagents<br/>researcher · test-writer]
-    A1 & A2 -->|Branch| CX[Codex-Reviewer<br/>ai review]
+    Ich([Maximilian]) -->|Ziel, Kontext, Entscheidungen| D[Dot-Orchestrator]
+    D -->|unabhängiger Auftrag| A1[Claude-Worker 1<br/>eigener Worktree]
+    D -->|unabhängiger Auftrag| A2[Claude-Worker 2<br/>eigener Worktree]
+    A1 & A2 -->|getesteter Commit| CX[Unabhängiges Codex-Review]
     CX -->|Blocker| A1 & A2
-    CX -->|Urteil: MERGEN| R{Ich prüfe<br/>+ code-reviewer}
-    R -->|ok| M[(main)]
-    R -->|Nacharbeit| O
+    CX -->|Review-Ergebnis| D
+    D --> R{Maximilian liest Diff<br/>ausdrückliche Merge-Entscheidung}
+    R -->|freigegeben| M[(main)]
+    R -->|Nacharbeit| D
 ```
 
-### Claude baut, Codex prüft
+Das ist mein einziger empfohlener Ablauf. Die `ai`-CLI und das tmux-Cockpit sind Ausführungswerkzeuge für seine ausdrücklichen Übergaben. Sie verteilen keine Dot-Aufträge automatisch und erzwingen keine Modellauswahl. Der vorhandene eigenständige Claude-Orchestrator bleibt nur verfügbar, falls Dot nicht erreichbar ist.
 
-| | Claude Code (Claude Pro) | Codex (ChatGPT Pro) |
-|---|---|---|
-| Rolle | Orchestrator und Umsetzung | Reviewer, ändert selbst nichts |
-| Kontingent | knapp, also fürs Bauen | großzügig, Reviews kosten mich nichts extra |
-| Regeln | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` (dieselbe Datei per Symlink) |
-| Im Cockpit | ORCHESTRATOR und Worker-Panes | Pane CODEX REVIEWER und `ai review` |
+### Rollen und Modellauswahl
 
-Die Reihenfolge steht in den globalen Regeln: Claude ruft `ai review` selbst auf, behebt die Blocker und wiederholt das, bis Codex `Urteil: MERGEN` schreibt. Nach zwei Runden ohne Einigung lande ich bei mir auf dem Tisch. Wenn das Claude-Kontingent knapp wird, kann Codex mit `ai -c 1` auch selbst als Worker mitarbeiten.
+| Rolle | Aufgabe |
+|---|---|
+| Dot | Planen, Aufgaben abgrenzen, Übergaben koordinieren, Blocker und überprüfte Ergebnisse verfolgen |
+| Claude Code (Claude-Abo) | In getrennten Worktrees umsetzen und testen; höchstens zwei Worker gleichzeitig |
+| Codex (ChatGPT-Abo) | Unabhängiges, lesendes Review des Diffs und getesteten Commits |
+| Maximilian | Diff lesen und Merge ausdrücklich freigeben oder ablehnen |
+
+Für die Umsetzung wähle ich das kleinste verfügbare Claude-Modell, das zur Aufgabe passt: **Haiku** für kleine, klar begrenzte Änderungen, **Sonnet** für normale Entwicklung, **Opus** für schwierige Architekturentscheidungen. Die Auswahl erfolgt manuell anhand der im Abo verfügbaren Modelle; die CLI wählt sie nicht automatisch. Ich nutze die vorhandenen, über Abos laufenden Clients und füge keine kostenpflichtigen API-Aufrufe hinzu. Die vorhandene Claude-Agent-Konfiguration und CLI-Standards bleiben unverändert.
+
+Die vorhandenen CLI-Review-Regeln unterstützen den Ablauf: Der Builder kann `ai review` aufrufen, Blocker beheben und den exakt geänderten Commit erneut prüfen lassen, bis Codex `Urteil: MERGEN` schreibt oder nach zwei Runden an mich eskaliert wird. Das Urteil ist eine Empfehlung, keine Merge-Freigabe. Nutze ich ausdrücklich `ai -c 1` für einen Codex-Worker zur Umsetzung, trenne ich dessen Arbeit vom unabhängigen Review.
+
+### Gemeinsames Wissen und Beobachtung
+
+MCP ist eine gemeinsame, eingeschränkte Wissensschnittstelle für Agenten, sofern eingerichtet. Ich gebe nur erlaubte lokale Ressourcen frei und veröffentliche keine privaten Dokumente, Zugangsdaten oder Rohprotokolle in Git. MCP verteilt keine Aufgaben.
+
+[AgentControlCenter](https://github.com/Maxi3010/AgentControlCenter) ist ein separates, lokal ausgerichtetes Beobachtungsprojekt. Es zeigt ausdrückliche Workflow-Ereignisse und freiwillig freigegebene, redigierte lokale Telemetrie; es gibt nicht vor, nicht zugängliche Cloud-Interna auszulesen oder Agenten automatisch zu starten. Hermes ist optional und standardmäßig nicht verbunden.
 
 ## Das Cockpit
 
@@ -57,13 +65,13 @@ Fenster 1 · lead                                        Fenster 2 · agents
 
 | Pane | Läuft dort | Wofür |
 |---|---|---|
-| ORCHESTRATOR | `claude` | planen, aufteilen, Ergebnisse zusammenführen |
+| ORCHESTRATOR (bisheriger Pane-Name) | `claude` | abgegrenzte Ausführung und lokale Koordination unter Dot |
 | AGENT VIEW | `claude agents` | Überblick über die Hintergrund-Agenten: arbeitet, wartet auf mich, fertig |
 | SHELL | bash | `git`, Tests, `ai review` |
 | AGENT 1–N | `claude --worktree agent-N` | Claude-Worker, jeder auf eigenem Branch |
 | CODEX REVIEWER | `codex` | Reviews per `/review` gegen einen Branch, einen Commit oder offene Änderungen |
 
-Standardmäßig sind es zwei Claude-Worker, das passt zu Claude Pro. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
+Standardmäßig sind es zwei Claude-Worker; dabei bleibt es auch in meinem von Dot koordinierten Ablauf. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
 
 ### Das Pixel-Büro
 
@@ -79,7 +87,7 @@ Codex taucht im Büro noch nicht auf, Pixel Agents kennt bisher nur Claude Code.
 
 ## Setup
 
-Was man braucht: Windows 10 oder 11 (64 Bit) mit Admin-Rechten, ein Claude-Abo und ein ChatGPT-Abo (ich habe jeweils Pro) und einen GitHub-Account.
+Was man braucht: Windows 10 oder 11 (64 Bit) mit Admin-Rechten, ein Claude-Abo, ein ChatGPT-Abo und einen GitHub-Account.
 
 ### Schritt 1: Windows
 
@@ -143,7 +151,7 @@ Ein Worktree ist ein frischer Checkout, `node_modules` und venvs fehlen dort. De
 
 ### Planen
 
-Ich fange im Plan-Modus an (`Shift+Tab`), damit Claude erst nachdenkt und dann baut:
+Ich beschreibe Dot zuerst Ziel und Rahmenbedingungen. Die Worker können für ihren abgegrenzten Auftrag den Claude-Plan-Modus (`Shift+Tab`) nutzen, bevor sie Code ändern:
 
 ```text
 Ich will eine CSV-Export-Funktion für die Bestellübersicht.
@@ -156,16 +164,16 @@ Für jede Teilaufgabe: Ziel, Dateien, Definition of Done, wie man es testet.
 
 | Weg | Wann | Wie |
 |---|---|---|
-| Subagents | kurze Hilfsaufgaben, nur das Ergebnis zählt | im Orchestrator: „Lass den researcher klären, wie …“ |
+| Subagents | kurze Hilfsaufgaben, nur das Ergebnis zählt | in der abgegrenzten Claude-Session: „Lass den researcher klären, wie …“ |
 | Hintergrund-Agenten | Aufgaben, die ohne mich laufen können | `ai task "Teilaufgabe 2: …"` oder im AGENT-VIEW-Pane eintippen. Jeder bekommt automatisch einen Worktree. |
 | Worker-Panes | Aufgaben, bei denen ich mitreden will | Auftrag in AGENT 1 oder 2 einfügen, `Alt+2` wechselt ins Fenster |
 | Agent Teams (experimentell) | Agenten sollen sich untereinander abstimmen | „Spawn 3 teammates: …“. In tmux bekommt jeder ein eigenes Pane. Verbraucht viele Tokens. |
 
-Mein häufigster Start-Prompt:
+Ein Start-Prompt für Dot:
 
 ```text
-Plane das Feature in 2 unabhängige Teilaufgaben und schick beide als Hintergrund-Agenten los.
-Jeder Agent lässt seinen Branch vor dem Fertigmelden von Codex prüfen (ai review).
+Plane das Feature in höchstens 2 unabhängige Teilaufgaben und übergib sie ausdrücklich an Claude-Worker in eigenen Worktrees.
+Verlange Tests und ein unabhängiges Codex-Review (ai review) jedes konkreten Commits vor dem Fertigmelden.
 ```
 
 ### Zuschauen
@@ -180,7 +188,7 @@ Hintergrund-Agenten laufen weiter, wenn ich tmux oder das Terminal schließe. Ei
 sequenceDiagram
     participant C as Claude-Agent
     participant X as Codex (Reviewer)
-    participant O as Orchestrator
+    participant O as Dot
     participant M as Ich
     C->>C: implementieren, testen, committen
     C->>X: ai review
@@ -191,7 +199,7 @@ sequenceDiagram
     M->>M: Diff lesen, mergen
 ```
 
-Die Agenten machen das von sich aus. Nachprüfen kann ich jederzeit:
+Dot koordiniert ausdrückliche Review-Übergaben mithilfe der vorhandenen CLI-Regeln und Befehle. Nachprüfen kann ich jederzeit:
 
 ```bash
 ai review                    # Codex prüft den aktuellen Branch
@@ -219,7 +227,7 @@ Die Cloud sieht nur, was auf GitHub liegt. `ai cloud` warnt deshalb, wenn es unc
 
 Der zweite Weg ist, den Laptop wach zu halten. `ai awake` verhindert den Standby, solange der Befehl läuft, und ändert keine Einstellungen dauerhaft. Zuklappen schickt Windows trotzdem in den Standby. Wer am Netzteil zuklappen und weiterarbeiten will, stellt „Beim Zuklappen: Nichts unternehmen“ ein. Das Windows-Setup fragt danach und ändert die Einstellung nur für den Netzbetrieb.
 
-In den Regeln steht außerdem: Sage ich dem Orchestrator, dass ich weggehe, schickt er lange Aufgaben selbst per `ai cloud` los. Wenn ich zurück bin, lasse ich die Branches wie gewohnt mit `ai review` von Codex prüfen.
+Dot koordiniert ausdrückliche Cloud-Übergaben, wenn Arbeit während meiner Abwesenheit weiterlaufen soll; `ai cloud` ist das Ausführungswerkzeug. Wenn ich zurück bin, lasse ich die Branches wie gewohnt mit `ai review` von Codex prüfen.
 
 | Lage | Was ich nehme |
 |---|---|
@@ -318,7 +326,7 @@ Den ganzen Ablauf habe ich im Dezember 2026 mit `ai playground` durchgespielt: z
 4. Jeder Auftrag endet mit Tests oder Linter. „Sollte passen“ zählt nicht.
 5. Was Claude baut, prüft Codex, bevor es als fertig gilt.
 6. Ich merge nichts, dessen Diff ich nicht gelesen habe.
-7. Drei gute Agenten bringen mehr als acht halbe. Ab vier oder fünf parallelen Sessions komme ich mit dem Review nicht mehr hinterher.
+7. Im Dot-Ablauf arbeiten höchstens zwei Claude-Worker gleichzeitig, damit die Reviews überschaubar bleiben.
 8. Wenn sich ein Agent wiederholt, lasse ich ihn zusammenfassen, mache `/clear` und starte mit der Zusammenfassung neu. Was dauerhaft gelten soll, kommt in `CLAUDE.md` bzw. `AGENTS.md`.
 9. Oft committen. Ein Commit ist ein Checkpoint, und Uncommittetes ist weg, wenn ein Worktree aufgeräumt wird.
 
@@ -336,7 +344,7 @@ Den ganzen Ablauf habe ich im Dezember 2026 mit `ai playground` durchgespielt: z
 
 ### Kontingent
 
-Jeder Agent zieht sein eigenes Kontingent. Mit Claude Pro und ChatGPT Pro fahre ich gut mit Orchestrator, zwei Claude-Workern und Codex als Reviewer. Die Claude-Subagents laufen auf Sonnet (festgelegt in `config/agents/*.md`), Opus bleibt dem Orchestrator. Die Reviews laufen über ChatGPT Pro und kosten kein Claude-Kontingent. Agent Teams verbrauchen viel, die nehme ich nur gezielt für Reviews und Recherche.
+Die Nutzung zählt zum jeweiligen Abo-Kontingent; parallele Sessions können sich ein Kontingent teilen. Ich setze höchstens zwei Claude-Worker zur Umsetzung ein und nutze Codex für unabhängige Reviews. Wenn verfügbar, wähle ich manuell Haiku für kleine Änderungen, Sonnet für normale Umsetzung und Opus für schwierige Architekturfragen. Die vorhandenen Claude-Subagents und CLI-Standards bleiben verfügbar; es gibt kein automatisches Modellrouting und keine zusätzlichen kostenpflichtigen API-Aufrufe.
 
 ## Aufbau des Repos
 
