@@ -56,8 +56,8 @@ Fenster 1 · lead                                        Fenster 2 · agents
 │ ORCHESTRATOR              │ AGENT VIEW       │        │ AGENT 1      │ AGENT 2      │
 │ claude                    │ claude agents    │        │ claude       │ claude       │
 │                           │ (alle Hinter-    │        │ agent-1      │ agent-2      │
-│ hier plane ich und        │  grund-Agenten)  │        │              │              │
-│ verteile Aufgaben         ├────────┬─────────┤        │              │              │
+│ Dot-Auftrag umsetzen      │  grund-Agenten)  │        │              │              │
+│ lokale Arbeit verfolgen   ├────────┬─────────┤        │              │              │
 │                           │ SHELL  │ CODEX   │        │              │              │
 │                           │ git    │ REVIEWER│        │              │              │
 └───────────────────────────┴────────┴─────────┘        └──────────────┴──────────────┘
@@ -71,7 +71,7 @@ Fenster 1 · lead                                        Fenster 2 · agents
 | AGENT 1–N | `claude --worktree agent-N` | Claude-Worker, jeder auf eigenem Branch |
 | CODEX REVIEWER | `codex` | Reviews per `/review` gegen einen Branch, einen Commit oder offene Änderungen |
 
-Standardmäßig sind es zwei Claude-Worker; dabei bleibt es auch in meinem von Dot koordinierten Ablauf. Mit `ai -n 3` werden es drei, dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
+Standardmäßig sind es zwei Claude-Worker; dabei bleibt es auch in meinem von Dot koordinierten Ablauf. Die CLI unterstützt weiterhin größere Konfigurationen (etwa `ai -n 3`), die ich in diesem Ablauf nicht verwende; dauerhaft geht das über `AI_AGENTS` in der `~/.bashrc` bzw. `~/.zshrc`. `ai -c 1` startet zusätzlich einen Codex-Worker in `.worktrees/codex-1`.
 
 ### Das Pixel-Büro
 
@@ -155,7 +155,7 @@ Ich beschreibe Dot zuerst Ziel und Rahmenbedingungen. Die Worker können für ih
 
 ```text
 Ich will eine CSV-Export-Funktion für die Bestellübersicht.
-Lies dir zuerst src/orders/ an, dann mach einen Plan, der sich in 3 unabhängige
+Lies dir zuerst src/orders/ an, dann mach einen Plan, der sich in höchstens 2 unabhängige
 Teilaufgaben zerlegen lässt (keine zwei Teile fassen dieselbe Datei an).
 Für jede Teilaufgabe: Ziel, Dateien, Definition of Done, wie man es testet.
 ```
@@ -167,7 +167,7 @@ Für jede Teilaufgabe: Ziel, Dateien, Definition of Done, wie man es testet.
 | Subagents | kurze Hilfsaufgaben, nur das Ergebnis zählt | in der abgegrenzten Claude-Session: „Lass den researcher klären, wie …“ |
 | Hintergrund-Agenten | Aufgaben, die ohne mich laufen können | `ai task "Teilaufgabe 2: …"` oder im AGENT-VIEW-Pane eintippen. Jeder bekommt automatisch einen Worktree. |
 | Worker-Panes | Aufgaben, bei denen ich mitreden will | Auftrag in AGENT 1 oder 2 einfügen, `Alt+2` wechselt ins Fenster |
-| Agent Teams (experimentell) | Agenten sollen sich untereinander abstimmen | „Spawn 3 teammates: …“. In tmux bekommt jeder ein eigenes Pane. Verbraucht viele Tokens. |
+| Agent Teams (experimentell) | Agenten sollen sich untereinander abstimmen | „Coordinate up to 2 teammates: …“. In tmux bekommt jeder ein eigenes Pane. Verbraucht viele Tokens. |
 
 Ein Start-Prompt für Dot:
 
@@ -264,7 +264,7 @@ Die Tests laufen in einer Sandbox mit eigenem `$HOME` und eigenem tmux-Server. `
 | Keine KI-Wasserzeichen in Commits (`Co-Authored-By: Claude`, `Claude-Session`, „Generated with …“) | `attribution` in `settings.json`, Regel in `CLAUDE.md`, commit-msg-Hook in `.githooks/`, Test über die ganze Historie |
 | Autor und Committer bin ich, nie eine KI-Identität (sonst listet GitHub die KI als Contributor) | pre-commit-Hook in `.githooks/`, Prüfung von Autor und Committer über die ganze Historie |
 | Immer auf dem neuesten Stand arbeiten | Regel in `CLAUDE.md`, `pull.rebase` und `fetch.prune` im Setup, Test |
-| Codex prüft, bevor etwas fertig ist | Regel in `CLAUDE.md`, `ai review` ist ohne Rückfrage erlaubt, Test |
+| Codex-Review vor der Fertigmeldung erforderlich | Regel in `CLAUDE.md`, `ai review` ist ohne Rückfrage erlaubt; Tests prüfen die Konfiguration, nicht ob ein echtes Review stattgefunden hat |
 | Nichts löschen ohne meine Erlaubnis | `permissions.ask` in `settings.json` für rm, git clean, reset --hard, Branch-Löschen, Rebase und Ähnliches; Regel in `CLAUDE.md`; Test, dass keine allow-Regel das aushebelt und kein Agent ohne Rückfragen startet |
 | Englische Ordnernamen (`projects`) | Test über Doku und Skripte |
 

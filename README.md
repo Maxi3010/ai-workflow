@@ -56,8 +56,8 @@ Window 1 · lead                                         Window 2 · agents
 │ ORCHESTRATOR              │ AGENT VIEW       │        │ AGENT 1      │ AGENT 2      │
 │ claude                    │ claude agents    │        │ claude       │ claude       │
 │                           │ (all background  │        │ agent-1      │ agent-2      │
-│ this is where I plan      │  agents)         │        │              │              │
-│ and hand out work         ├────────┬─────────┤        │              │              │
+│ execute Dot's scope       │  agents)         │        │              │              │
+│ and track local work      ├────────┬─────────┤        │              │              │
 │                           │ SHELL  │ CODEX   │        │              │              │
 │                           │ git    │ REVIEWER│        │              │              │
 └───────────────────────────┴────────┴─────────┘        └──────────────┴──────────────┘
@@ -71,7 +71,7 @@ Window 1 · lead                                         Window 2 · agents
 | AGENT 1–N | `claude --worktree agent-N` | Claude workers, each on its own branch |
 | CODEX REVIEWER | `codex` | reviews with `/review` against a branch, a commit or uncommitted changes |
 
-The default is two Claude workers, which is also the limit in my Dot-coordinated workflow. `ai -n 3` gives you three, and `AI_AGENTS` in `~/.bashrc` or `~/.zshrc` makes it permanent. `ai -c 1` also starts a Codex worker in `.worktrees/codex-1`.
+The default is two Claude workers, which is also the limit in my Dot-coordinated workflow. The CLI still supports larger configurations (for example `ai -n 3`), but I do not use them in this workflow; and `AI_AGENTS` in `~/.bashrc` or `~/.zshrc` makes it permanent. `ai -c 1` also starts a Codex worker in `.worktrees/codex-1`.
 
 ### The pixel office
 
@@ -155,7 +155,7 @@ I start by describing the goal and constraints to Dot. Implementation workers ca
 
 ```text
 I want a CSV export for the order overview.
-Read src/orders/ first, then make a plan that splits into 3 independent
+Read src/orders/ first, then make a plan that splits into at most 2 independent
 tasks (no two tasks touch the same file).
 For each task: goal, files, definition of done, how to test it.
 ```
@@ -167,7 +167,7 @@ For each task: goal, files, definition of done, how to test it.
 | Subagents | short helper jobs where only the result matters | in the scoped Claude session: "Let the researcher find out how …" |
 | Background agents | tasks that can run without me | `ai task "Task 2: …"` or type it into the AGENT VIEW pane. Each one gets a worktree automatically. |
 | Worker panes | tasks where I want to have a say | paste the task into AGENT 1 or 2, `Alt+2` switches windows |
-| Agent teams (experimental) | agents should coordinate with each other | "Spawn 3 teammates: …". In tmux each one gets its own pane. Uses a lot of tokens. |
+| Agent teams (experimental) | agents should coordinate with each other | "Coordinate up to 2 teammates: …". In tmux each one gets its own pane. Uses a lot of tokens. |
 
 A starting prompt for Dot:
 
@@ -264,7 +264,7 @@ The tests run in a sandbox with their own `$HOME` and their own tmux server. `cl
 | No AI watermarks in commits (`Co-Authored-By: Claude`, `Claude-Session`, "Generated with …") | `attribution` in `settings.json`, rule in `CLAUDE.md`, commit-msg hook in `.githooks/`, test over the whole history |
 | Author and committer is me, never an AI identity (otherwise GitHub lists the AI as a contributor) | pre-commit hook in `.githooks/`, author and committer check over the whole history |
 | Always work on the latest state | rule in `CLAUDE.md`, `pull.rebase` and `fetch.prune` in the setup, test |
-| Codex reviews before anything is done | rule in `CLAUDE.md`, `ai review` is allowed without asking, test |
+| Codex review required before reporting completion | rule in `CLAUDE.md`, `ai review` is allowed without asking; tests check the configuration, not whether a real review occurred |
 | Nothing gets deleted without my permission | `permissions.ask` in `settings.json` for rm, git clean, reset --hard, deleting branches, rebase and similar; rule in `CLAUDE.md`; test that no allow rule undermines it and no agent starts without prompts |
 | English folder names (`projects`) | test over docs and scripts |
 
